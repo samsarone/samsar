@@ -25,9 +25,9 @@ beforeEach(() => {
 
 it('shows the requested system models when no personal choices are saved', () => {
   mountSettings();
-  expect(screen.getByRole('combobox', { name: 'Text model' })).toHaveValue('claude-opus-5.5');
+  expect(screen.getByRole('combobox', { name: 'Text model' })).toHaveValue('claude-fable-5.2');
   expect(screen.getByRole('combobox', { name: 'Image model' })).toHaveValue('GPTIMAGE2.5');
-  expect(screen.getByRole('combobox', { name: 'Video model' })).toHaveValue('KLINGIMGTOVID4');
+  expect(screen.getByRole('combobox', { name: 'Video model' })).toHaveValue('HAPPYHORSEI2V');
   expect(profile.update).not.toHaveBeenCalled();
 });
 

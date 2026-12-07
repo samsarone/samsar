@@ -284,7 +284,7 @@ it('loads the filtered mosaic for a new VidGenie draft and unmounts it when the 
   await waitFor(() => expect(example).toBeVisible());
   const [[url, options]] = feedReads();
   expect(Object.fromEntries(new URL(url, 'http://localhost').searchParams)).toMatchObject({
-    inferenceModel: 'claude-opus-5.5', videoModel: 'RUNWAYML', language: 'ja',
+    inferenceModel: 'claude-fable-5.2', videoModel: 'RUNWAYML', language: 'ja',
   });
   const submission = deferred();
   axios.post.mockReturnValueOnce(submission.promise);

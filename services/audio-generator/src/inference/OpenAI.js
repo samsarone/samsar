@@ -10,7 +10,6 @@ import { createAnthropicChatCompletion, isClaudeModel } from './AnthropicChatAda
 import { usesLocalAnthropicVisionImages } from './AnthropicVisionImages.js';
 import {
   GPT_56_SOL_INFERENCE_MODEL,
-  getDefaultUserInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -27,6 +26,8 @@ import {
   getConfiguredInferenceProviders,
   isQwenInferenceAdapterRoutingEnabled,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './SamsarExternalInferenceAdapter.js';
 import { withInferenceAuthorization } from './RequestInferenceModel.js';
 import { normalizeProviderMediaPayload } from '../utils/ProviderMediaPayload.js';
@@ -44,7 +45,7 @@ function normalizeAuthorization(value) {
 }
 
 function shouldUseStandaloneInferenceAdapterFallback(chatRequest = {}) {
-  const model = chatRequest?.model || getDefaultUserInferenceModel();
+  const model = chatRequest.model;
   const productionQwenRoutingEnabled = isQwenInferenceModel(model) &&
     isQwenInferenceAdapterRoutingEnabled();
   if (!isStandaloneEdition() && !productionQwenRoutingEnabled) {
@@ -172,7 +173,7 @@ async function createInferenceChatCompletionForProvider(
     timeoutMs,
     ...providerRequest
   } = chatRequest || {};
-  const requestedModel = providerRequest.model || getDefaultUserInferenceModel();
+  const requestedModel = providerRequest.model;
   const gptAlias = typeof requestedModel === 'string'
     ? requestedModel.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
     : '';
@@ -187,6 +188,7 @@ async function createInferenceChatCompletionForProvider(
   }
   const nativeProviderRequest = {
     ...providerRequest,
+    model,
     ...(timeout !== undefined ? { timeout } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(maxRetries !== undefined ? { maxRetries } : {}),
@@ -274,12 +276,13 @@ async function createInferenceChatCompletionForProvider(
 }
 
 export async function createCompatibleInferenceChatCompletion(
-  chatRequest = {},
+  request = {},
   dependencyOverrides = {},
 ) {
+  const chatRequest = request?.model ? request : { ...request, model: getRequiredDefaultInferenceModel() };
   if (shouldUseStandaloneInferenceAdapterFallback(chatRequest)) {
     const providers = getConfiguredInferenceProviders(
-      chatRequest?.model || getDefaultUserInferenceModel(),
+      chatRequest.model,
       chatRequest,
     );
     if (providers.length > 1) {
@@ -305,7 +308,7 @@ export async function createCompatibleInferenceChatCompletion(
 export async function getAlternatePromptFromPrompt(
   prompt,
   retryCount,
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   userInferenceAuthorization,
 ) {
   // System message
@@ -340,11 +343,12 @@ export async function getAlternatePromptFromPrompt(
 
 export async function sendAssistantMessageRequest(
   messageList,
-  model = "gpt-6.2-astra",
+  userInferenceModel,
   inferenceAuthorization,
   reasoningEffort,
 ) {
 
+  const model = userInferenceModel || getRequiredDefaultInferenceModel();
   try {
     const normalizedModel = isQwenInferenceModel(model) ||
       isGeminiInferenceModel(model) ||

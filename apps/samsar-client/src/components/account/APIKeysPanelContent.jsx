@@ -249,6 +249,7 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
           <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
             <label htmlFor="api-key-expiry" className={`text-sm ${secondaryTextColor}`}>{uiText("Expiry")}</label>
             <select
+              data-help-target="account-key-expiry"
               id="api-key-expiry"
               value={selectedExpiry}
               onChange={(e) => setSelectedExpiry(e.target.value)}

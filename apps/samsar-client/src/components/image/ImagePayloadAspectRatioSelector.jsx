@@ -39,13 +39,13 @@ export default function ImagePayloadAspectRatioSelector(props) {
   const eyebrowText = colorMode === 'dark' ? "text-slate-400" : "text-rose-600";
   const selectShell =
     `bg-surface-sunken text-fg border ${colorMode === 'dark' ? 'border-[#667188] focus:border-[#f6c453] focus:outline-none focus:ring-2 focus:ring-[#f6c453]/20' : 'border-rose-200 shadow-sm'}`;
-  const cardPaddingClass = isImageStudio ? 'rounded-2xl px-4 py-3' : 'rounded-lg px-3 py-2';
+  const cardPaddingClass = isImageStudio ? 'rounded-lg px-2.5 py-2' : 'rounded-lg px-3 py-2';
   const layoutClassName = compactInline
     ? isImageStudio
       ? 'flex flex-wrap items-center gap-4'
       : 'flex flex-wrap items-center gap-3'
     : isImageStudio
-    ? 'grid grid-cols-[auto,1fr,auto] items-center gap-4'
+    ? 'grid grid-cols-1 gap-1.5'
     : 'grid grid-cols-[auto,1fr,auto] items-center gap-3';
   const labelClass = isImageStudio
     ? `text-caption font-semibold uppercase tracking-[0.22em] ${eyebrowText}`
@@ -54,7 +54,7 @@ export default function ImagePayloadAspectRatioSelector(props) {
     ? `min-w-0 truncate text-label ${subtleText}`
     : `min-w-0 truncate text-caption ${subtleText}`;
   const selectClass = isImageStudio
-    ? `${selectShell} min-w-[170px] rounded-xl px-4 py-2.5 text-sm font-medium`
+    ? `${selectShell} w-full min-w-0 rounded-md px-2 py-2 text-sm font-medium`
     : `${selectShell} min-w-[150px] rounded-lg px-3 py-2 text-sm font-medium`;
 
   const canvasResolutionLabel = uiText("{value0} x {value1} px", { value0: normalizedCanvasDimensions.width, value1: normalizedCanvasDimensions.height });

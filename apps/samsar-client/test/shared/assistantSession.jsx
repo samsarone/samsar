@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   options: [{ value: 'gpt-6.2-astra', label: 'GPT 6.2 Astra High' },
     { value: 'gpt-6.2-astra-xhigh', label: 'GPT 6.2 Astra XHigh' },
     { value: 'claude-opus-5.5', label: 'Claude Opus 5.5' },
+    { value: 'claude-fable-5.2', label: 'Claude Fable 5.2' },
     { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon High' },
     { value: 'gemini-4-neon', label: 'Gemini 4 Neon High' }],
 }));
@@ -62,12 +63,12 @@ it.each([
   ['null', { selectedAssistantModel: null }],
   ['blank', { selectedAssistantModel: '' }],
   ['whitespace', { selectedAssistantModel: ' \t ' }],
-])('defaults a %s assistant choice to Opus while preserving saved inference', (_state, preference) => {
+])('defaults a %s assistant choice to Fable while preserving saved inference', (_state, preference) => {
   mocks.user = { _id: 'owner', selectedInferenceModel: 'gemini-4-carbon', ...preference };
   render(<Conversation />);
   open();
   const picker = screen.getByRole('combobox', { name: 'Assistant model', exact: true });
-  expect(within(picker.closest('header')).getByText('Claude Opus 5.5')).toBeInTheDocument();
+  expect(within(picker.closest('header')).getByText('Claude Fable 5.2')).toBeInTheDocument();
   expect(mocks.user.selectedInferenceModel).toBe('gemini-4-carbon');
   expect(axios.post.mock.calls.every(([, payload]) => !Object.hasOwn(payload, 'selectedInferenceModel'))).toBe(true);
 });
@@ -80,6 +81,21 @@ it('preserves an explicit assistant model and effort independently of saved infe
   expect(within(picker.closest('header')).getByText('GPT 6.2 Astra XHigh')).toBeInTheDocument();
   expect(axios.post).not.toHaveBeenCalled();
   expect(mocks.user.selectedInferenceModel).toBe('gemini-4-carbon');
+});
+
+it('uses an available assistant without overwriting the saved Fable preference when its provider is offline', () => {
+  const configured = mocks.options;
+  mocks.options = [{ value: 'gpt-6.2-astra', label: 'GPT 6.2 Astra High' }];
+  try {
+    mocks.user = { _id: 'owner', selectedAssistantModel: 'claude-fable-5.2' };
+    render(<Conversation />);
+    open();
+    const picker = screen.getByRole('combobox', { name: 'Assistant model', exact: true });
+    expect(within(picker.closest('header')).getByText('GPT 6.2 Astra High')).toBeInTheDocument();
+    expect(axios.post).not.toHaveBeenCalled();
+  } finally {
+    mocks.options = configured;
+  }
 });
 
 it.each([

@@ -788,8 +788,8 @@ export default function VideoEditorToolbar(props) {
   }
 
   let generateVideoDisplay = <span />;
+  const toolbarMode = resolveStudioVideoToolbarMode(currentLayer);
   if (currentViewDisplay === CURRENT_TOOLBAR_VIEW.SHOW_GENERATE_VIDEO_DISPLAY) {
-    const toolbarMode = resolveStudioVideoToolbarMode(currentLayer);
     if (toolbarMode === 'unavailable') {
       generateVideoDisplay = studioLayerUnavailableDisplay;
     } else if (toolbarMode === 'lip_sync') {
@@ -1780,6 +1780,7 @@ export default function VideoEditorToolbar(props) {
     },
     {
       label: uiText("Generate Video"),
+      helpTarget: toolbarMode === 'generate' ? 'studio-video-tools' : undefined,
       icon: null,
       view: CURRENT_TOOLBAR_VIEW.SHOW_GENERATE_VIDEO_DISPLAY,
       onClick: () => toggleCurrentViewDisplay(CURRENT_TOOLBAR_VIEW.SHOW_GENERATE_VIDEO_DISPLAY),
@@ -1955,6 +1956,7 @@ export default function VideoEditorToolbar(props) {
               >
                 <button
                   type="button"
+                  data-help-target={!isSelected && !isRenderPending ? item.helpTarget : undefined}
                   aria-expanded={isSelected}
                   className={`${toolbarItemButtonClass} m-auto w-full cursor-pointer flex justify-between items-center gap-1 text-left ${getSelectedClass(
                     item.view

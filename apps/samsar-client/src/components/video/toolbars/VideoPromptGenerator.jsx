@@ -480,7 +480,7 @@ export default function VideoPromptGenerator(props) {
         </div>
 
         {/* Model Select */}
-        <div className={videoFieldClass}>
+        <div data-help-target={hasAvailableModels ? 'studio-video-model' : undefined} className={videoFieldClass}>
           <div className={videoFieldLabelClass}>{uiText("Model")}</div>
           <div className="flex w-full items-center mt-1">
           <ModelAdapterSelect
@@ -504,6 +504,7 @@ export default function VideoPromptGenerator(props) {
             <div className={videoFieldLabelClass}>{uiText("Duration")}</div>
             <div className="flex w-full items-center mt-1">
               <select
+                data-help-target="studio-video-duration"
                 aria-label={uiText("Duration")}
                 onChange={handleDurationChange}
                 className={`${selectShell} w-full rounded-md px-3 py-2 bg-transparent`}

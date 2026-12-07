@@ -11,7 +11,7 @@ import { createCompatibleChatCompletion } from '../ai_utils/OpenAICompat.js';
 import { isClaudeModel } from '../../inference/AnthropicChatAdapter.js';
 import { resolveProviderMediaPayload } from '../ai_utils/ProviderMediaPayload.js';
 import {
-  DEFAULT_USER_INFERENCE_MODEL,
+  getDefaultUserInferenceModel,
   GPT_56_SOL_REASONING_EFFORT,
   getProviderModelForInferenceModel,
   getReasoningEffortForInferenceModel,
@@ -25,7 +25,6 @@ import { assistantBillingStore, admitAssistantRequest, chargeAssistantRequest } 
 import { isStandaloneEdition } from '../../utils/EnvironmentUtils.js';
 import { getCurrentAPIKeyUsageContext } from './RequestAuthContext.js';
 
-const DEFAULT_ASSISTANT_MODEL = DEFAULT_USER_INFERENCE_MODEL;
 const DEFAULT_ASSISTANT_COMPLETION_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_ASSISTANT_SYSTEM_PROMPT =
   'You are a helpful assistant for Samsar. Respond clearly, accurately, and preserve any multimodal context provided by the user.';
@@ -209,7 +208,7 @@ function getAssistantSystemPromptForContext({ user, externalUser } = {}) {
 }
 
 function resolveSelectedAssistantModel(user) {
-  return normalizeSupportedInferenceModel(user?.selectedAssistantModel) || DEFAULT_ASSISTANT_MODEL;
+  return normalizeSupportedInferenceModel(user?.selectedAssistantModel) || getDefaultUserInferenceModel();
 }
 
 function resolveAssistantModelName(user) {
@@ -414,7 +413,7 @@ export function shouldUseCompatibleAssistantRouting(
 
 async function createAssistantResponse(
   responseRequest,
-  selectedAssistantModel = DEFAULT_ASSISTANT_MODEL,
+  selectedAssistantModel = getDefaultUserInferenceModel(),
   selectedAssistantModelAuthorization = '',
   timeoutMs = DEFAULT_ASSISTANT_COMPLETION_TIMEOUT_MS,
   assistantBillingRequestId,

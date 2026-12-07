@@ -1,3 +1,4 @@
+import CreateAssistantWelcome, { createWelcomeText } from './CreateAssistantWelcome.jsx';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { DEFAULT_TEXT_MODEL } from '../../utils/generationDefaults.mjs';
 import { translateText as uiText, formatUiDate } from '../../utils/localization.js';
@@ -21,7 +22,6 @@ import { getHeaders } from "../../utils/web.jsx";
 import { useDeploymentModelAvailability } from "../../hooks/useDeploymentModelAvailability.js";
 import { useInferenceModelAvailability } from "../../hooks/useInferenceModelAvailability.js";
 import {
-  normalizeDeploymentInferenceModelValue,
   resolveAllowedInferenceModelOption,
 } from "../../utils/deploymentProviders.js";
 
@@ -126,6 +126,8 @@ export default function AssistantHome(props) {
     isAssistantQueryGenerating = false,
     sessionId,
     workspace,
+    hasCreateDraft,
+    loginHref,
     onOpen,
     onSessionMessagesChange,
     onSessionDetailsChange,
@@ -146,6 +148,8 @@ export default function AssistantHome(props) {
 
   const { colorMode } = useColorMode();
   const { user, getUserAPI } = useUser();
+  const isCreate = workspace === 'create';
+  const createGuest = isCreate && !user?._id;
   const {
     isStandaloneDeployment,
     isLoading: isInferenceModelAvailabilityLoading,
@@ -165,7 +169,6 @@ export default function AssistantHome(props) {
   const [assistantModel, setAssistantModel] = useState(
     ASSISTANT_MODEL_TYPES.find((model) => model.value === DEFAULT_TEXT_MODEL) || ASSISTANT_MODEL_TYPES[0]
   );
-  const pendingAssistantModelSyncRef = useRef('');
   const [deletingMessageId, setDeletingMessageId] = useState(null);
   const [isResetting, setIsResetting] = useState(false);
   const [isResetConfirmVisible, setIsResetConfirmVisible] = useState(false);
@@ -196,28 +199,8 @@ export default function AssistantHome(props) {
     );
     setAssistantModel(userAssistantModelOption);
 
-    const canReconcileAssistantModel =
-      !isStandaloneDeployment ||
-      (!isInferenceModelAvailabilityLoading && hasConfiguredInferenceModels);
-    const normalizedUserAssistantModel = normalizeDeploymentInferenceModelValue(userAssistantModel);
-    const normalizedOptionAssistantModel = normalizeDeploymentInferenceModelValue(
-      userAssistantModelOption?.value,
-    );
-    if (canReconcileAssistantModel && user.selectedAssistantModel && userAssistantModelOption?.value) {
-      if (normalizedOptionAssistantModel === normalizedUserAssistantModel) {
-        pendingAssistantModelSyncRef.current = '';
-      } else if (pendingAssistantModelSyncRef.current !== userAssistantModelOption.value) {
-        pendingAssistantModelSyncRef.current = userAssistantModelOption.value;
-        updateUserAssistantModel(userAssistantModelOption.value);
-      }
-    }
-  }, [
-    assistantModelOptions,
-    hasConfiguredInferenceModels,
-    isStandaloneDeployment,
-    isInferenceModelAvailabilityLoading,
-    user,
-  ]);
+    // A temporary provider fallback must not replace the saved assistant preference.
+  }, [assistantModelOptions, user]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -237,6 +220,14 @@ export default function AssistantHome(props) {
       }
     };
   }, []);
+
+  function openAssistant() {
+    if (!createGuest) onOpen?.();
+    setIsOpen(true);
+  }
+  function closeWelcome() {
+    setIsOpen(false);
+  }
 
   const handleAssistantModelChange = (newValue) => {
     if (!newValue?.value) return;
@@ -524,7 +515,10 @@ export default function AssistantHome(props) {
       <button
         ref={launcherRef}
         type="button"
-        onClick={() => { if (!isOpen) onOpen?.(); setIsOpen((current) => !current); }}
+        data-help-target={isAssistantModelUnavailable ? undefined : "assistant-launcher"}
+        data-help-assistant-open={isOpen || undefined}
+        aria-expanded={isOpen}
+        onClick={() => { if (isOpen) closeWelcome(); else openAssistant(); }}
         className={`group inline-flex items-center gap-3 rounded-full px-4 py-3 transition ${launcherShell}`}
       >
         <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#ff4655] to-[#f6c453] text-[#080a10] shadow-[0_10px_24px_rgba(255,70,85,0.22)]">
@@ -535,7 +529,11 @@ export default function AssistantHome(props) {
         </span>
       </button>
 
-      {isOpen ? (
+      {createGuest && isOpen && (
+        <CreateAssistantWelcome hasDraft={hasCreateDraft} guest={createGuest} loginHref={loginHref} onDismiss={closeWelcome} onOpen={openAssistant} />
+      )}
+
+      {isOpen && !createGuest ? (
         <div
           ref={panelRef}
           className={panelDimensions}
@@ -706,7 +704,7 @@ export default function AssistantHome(props) {
                 </div>
               ) : (
                   <div className="flex h-full min-h-[64px] items-center justify-center px-4 text-center text-sm text-fg-tertiary">
-                    {isAssistantQueryGenerating ? uiText("Thinking...") : uiText("How can I help with your session?")}
+                    {isAssistantQueryGenerating ? uiText("Thinking...") : isCreate ? createWelcomeText(hasCreateDraft) : uiText("How can I help with your session?")}
                   </div>
                 )}
               </div>
@@ -766,7 +764,7 @@ export default function AssistantHome(props) {
                 minRows={2}
                 maxRows={5}
                 aria-label={uiText("Message assistant")}
-                disabled={isResetting || isResetConfirmVisible}
+                disabled={isResetting || isResetConfirmVisible || Boolean(workspace && !sessionId)}
                 placeholder={assistantInputPlaceholder}
               />
               <div className="flex items-center justify-between gap-3">

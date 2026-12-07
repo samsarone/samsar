@@ -616,7 +616,7 @@ export default function ListVideoSessions() {
         {/* Top Section: Filters + Reset + Pagination controls */}
         <div className="mx-auto mb-6 flex w-full max-w-[1600px] flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           {/* Filters */}
-          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:w-auto lg:grid-cols-[repeat(3,minmax(0,180px))_auto]">
+          <div data-help-target="project-filters" className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:w-auto lg:grid-cols-[repeat(3,minmax(0,180px))_auto]">
             {/* Render Type Filter */}
             <div className="min-w-0">
               <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="project-render-filter">{uiText("Render status")}</label>
@@ -752,7 +752,7 @@ export default function ListVideoSessions() {
                 )}
                 <div className="flex min-h-[54px] items-start justify-between gap-2 px-4 py-3 pr-11">
                   <div className="min-w-0 flex-1 text-left">
-                    <Link to={projectLink.to} onClick={() => rememberSelectedProject(session)} className="block text-sm font-semibold leading-5 after:absolute after:inset-0 after:z-[2] focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus">
+                    <Link data-help-target={index === 0 ? "project-open" : undefined} to={projectLink.to} onClick={() => rememberSelectedProject(session)} className="block text-sm font-semibold leading-5 after:absolute after:inset-0 after:z-[2] focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-focus">
                       {sessionDisplayName}
                     </Link>
                     {sessionDisplayDescription && (

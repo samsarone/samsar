@@ -41,8 +41,15 @@ test('Create defaults persist for the authenticated account and survive a separa
   let saves = 0;
   t.mock.method(User, 'findById', async (id) => {
     assert.equal(id, String(stored._id));
+    return User.hydrate(stored);
+  });
+  t.mock.method(User, 'findOneAndUpdate', async (filter, update) => {
+    assert.equal(filter._id, String(stored._id));
+    assert.equal(filter['createDefaults.duration'], null);
+    stored = { ...stored, ...update.$set };
     const doc = User.hydrate(stored);
-    doc.save = async () => { await doc.validate(); saves += 1; stored = doc.toObject(); return doc; };
+    await doc.validate();
+    saves += 1;
     return doc;
   });
   const headers = { authorization: `Bearer ${generateAuthToken(String(stored._id))}` };
@@ -64,6 +71,30 @@ test('Create defaults persist for the authenticated account and survive a separa
   assert.deepEqual(reloaded.body, saved.body);
   assert.equal(reloaded.body.createDefaults.duration, 30);
   assert.match(reloaded.headers['Cache-Control'], /no-store/);
+});
+
+test('a concurrent partial save is retried against the latest account settings', async (t) => {
+  setup(t);
+  const id = String(new mongoose.Types.ObjectId());
+  let stored = { _id: id, createDefaults: SYSTEM_CREATE_DEFAULTS };
+  const headers = { authorization: `Bearer ${generateAuthToken(id)}` };
+  t.mock.method(User, 'findById', async () => User.hydrate(stored));
+  const write = t.mock.method(User, 'findOneAndUpdate', async (filter, { $set }) => {
+    if (write.mock.callCount() === 0) {
+      assert.equal(filter['createDefaults.aspectRatio'], '16:9');
+      stored.createDefaults = { ...stored.createDefaults, aspectRatio: '9:16' };
+      return null;
+    }
+    assert.equal(filter['createDefaults.aspectRatio'], '9:16');
+    stored = { ...stored, ...$set };
+    return User.hydrate(stored);
+  });
+  const saved = response();
+  await route('PUT')({ method: 'PUT', headers, body: { createDefaults: { duration: 90 } } }, saved);
+  assert.equal(saved.code, 200);
+  assert.equal(write.mock.callCount(), 2);
+  assert.equal(saved.body.createDefaults.duration, 90);
+  assert.equal(saved.body.createDefaults.aspectRatio, '9:16');
 });
 
 test('invalid saves return actionable validation errors and perform no write', async (t) => {

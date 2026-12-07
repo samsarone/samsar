@@ -106,3 +106,15 @@ for (const stage of ['vision', 'structured', 'alternate']) {
     assert.deepEqual(requests, ['https://api.anthropic.com/v1/messages']);
   });
 }
+
+test('a standalone installation without an inference route rejects an implicit completion before dispatch', async (t) => {
+  const previousEnv = process.env;
+  t.after(() => { process.env = previousEnv; });
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone' };
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected provider request'));
+  const expected = { code: 'NO_INFERENCE_MODEL_CONFIGURED' };
+  await assert.rejects(sendAssistantMessageRequest([], ''), expected);
+  await assert.rejects(sendAssistantStructuredMessageRequest([]), expected);
+  await assert.rejects(sendAlternatePromptRequest([]), expected);
+  assert.equal(fetch.mock.callCount(), 0);
+});

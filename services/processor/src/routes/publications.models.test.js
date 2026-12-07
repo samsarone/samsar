@@ -101,3 +101,38 @@ test('the feed combines selected generation models and language before counting 
   assert.deepEqual(count.mock.calls[1].arguments[0].$and, counted.slice(0, 2));
   assert.deepEqual(find.mock.calls[1].arguments[0].$and, counted.slice(0, 2));
 });
+
+test('recommended feed returns an opaque continuation and keeps the default chronological route compatible', async (t) => {
+  const previousState = mongoose.connection.readyState;
+  mongoose.connection.readyState = 1;
+  t.after(() => { mongoose.connection.readyState = previousState; });
+  t.mock.timers.enable({ apis: ['setImmediate'] });
+  const now = Date.now();
+  const entries = [0, 1].map((daysAgo) => ({
+    _id: new mongoose.Types.ObjectId(), createdAt: new Date(now - daysAgo * 86400000), views: { total: daysAgo * 50 },
+    videoURL: `${getPublicationsMediaConfig().cdnUrl}/published/test/video.mp4`, aspectRatio: '16:9',
+  }));
+  t.mock.method(Publication, 'countDocuments', () => ({ exec: async () => 2 }));
+  t.mock.method(Publication, 'find', query => ({
+    select() { return this; }, sort() { return this; }, limit() { return this; }, lean() { return this; },
+    exec: async () => query._id?.$in ? entries.filter(entry => query._id.$in.includes(String(entry._id))) : entries,
+  }));
+  const handler = router.stack.find((layer) => layer.route?.path === '/' && layer.route.methods.get).route.stack[0].handle;
+  async function request(query) {
+    const res = { code: 200, status(code) { this.code = code; return this; }, json(data) { this.data = data; } };
+    await handler({ headers: {}, query: { limit: '1', ...query } }, res);
+    return res;
+  }
+  const head = await request({ sort: 'recommended' });
+  assert.equal(head.code, 200);
+  assert.deepEqual(head.data.items.map(entry => entry.id), [String(entries[1]._id)]);
+  assert.equal(head.data.items[0].stats.views, 50);
+  assert.equal(head.data.totalCount, 2);
+  assert.ok(head.data.hasMore);
+  const continuation = await request({ sort: 'recommended', cursor: head.data.nextCursor });
+  assert.deepEqual(continuation.data.items.map(entry => entry.id), [String(entries[0]._id)]);
+  assert.equal(continuation.data.nextCursor, null);
+  const legacy = await request({});
+  assert.equal(legacy.data.nextCursor, String(entries[0]._id));
+  assert.equal((await request({ sort: 'recommended', cursor: legacy.data.nextCursor })).code, 400);
+});

@@ -112,6 +112,7 @@ export default function Login(props) {
           <button
             type="button"
             className={`flex items-center justify-center w-full rounded-lg py-2.5 text-sm transition focus:outline-none focus:ring-2 focus:ring-[#f6c453]/65 ${googleButtonClasses}`}
+            data-help-target="login-google"
             onClick={signInWithGoogle}
           >
             <FaGoogle className={`inline-block mr-2 ${colorMode === 'dark' ? 'text-[#ffe0a3]' : 'text-blue-600'}`} />
@@ -130,6 +131,7 @@ export default function Login(props) {
         <div className={fieldClasses}>
           <label htmlFor="login-email" className={labelClasses}>{uiText("Email")}</label>
           <input
+            data-help-target={showGoogleAuth ? undefined : "login-email"}
             id="login-email"
             type="email"
             name="email"

@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from '../ai_utils/SamsarExternalInferenceAdapter.js';
 
 import { Schema, model } from 'mongoose';
 import { DEFAULT_LATIN_SUBTITLE_FONT, getSubtitleFontsForLanguage } from '../consts/SubtitleFonts.js';
@@ -105,11 +106,11 @@ const userSchema = new Schema({
 
   userApiKeys: [UserAPIKey],
 
-  selectedInferenceModel: { type: String, default: 'gpt-6.2-astra' },
+  selectedInferenceModel: { type: String, default: getAvailableDefaultInferenceModel },
   selectedInferenceEffort: { type: String, enum: ['high', 'xhigh'], default: 'high' },
   selectedInferenceModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
 
-  selectedAssistantModel: { type: String, default: 'gpt-6.2-astra' },
+  selectedAssistantModel: { type: String, default: getAvailableDefaultInferenceModel },
   selectedAssistantModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
 
   selectedNotifyOnCompletion: { type: Boolean, default: false },
@@ -138,10 +139,10 @@ const userSchema = new Schema({
   backingTrackModel: { type: String, default: 'LYRIA3' },
   backingTrackModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
 
-  agentVideoModel: { type: String, default: 'RUNWAYML' },
+  agentVideoModel: { type: String, default: 'HAPPYHORSEI2V' },
   agentVideoModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
 
-  agentImageModel: { type: String, default: 'IMAGEN4' },
+  agentImageModel: { type: String, default: 'GPTIMAGE2.5' },
   agentImageModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
 
   defaultAgentDuration: { type: Number, default: 30 }, // in seconds

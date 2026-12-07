@@ -123,7 +123,7 @@ export default function CreatePayment() {
         <div className={pageContainerClasses}>
           {/* Top toggle + link row */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className={`inline-flex w-full gap-1 rounded-lg border p-1 sm:w-auto ${segmentedClasses}`}>
+            <div data-help-target="payment-options" className={`inline-flex w-full gap-1 rounded-lg border p-1 sm:w-auto ${segmentedClasses}`}>
               <button
                 type="button"
                 onClick={() => setSelectedTab('upgradePlan')}

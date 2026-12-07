@@ -110,6 +110,7 @@ export default function PaymentsSuccess() {
               >{uiText("Back to home")}</button>
               <button
                 type="button"
+                data-help-target={loading || !stripeCustomerId ? undefined : "receipt-refresh"}
                 onClick={fetchSummary}
                 disabled={loading || !stripeCustomerId}
                 className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all duration-200 ease-out hover:-translate-y-[1px] active:translate-y-0 ${buttonClasses} disabled:opacity-60`}

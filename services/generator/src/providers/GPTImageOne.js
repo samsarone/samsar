@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel, getRequiredDefaultInferenceModel } from '../inference/SamsarExternalInferenceAdapter.js';
 import { checkpointImageResult } from '../billing/ImageResultCheckpoint.js';
 import 'dotenv/config';
 import { reportedImageCharge } from '../billing/ImagePricing.js';
@@ -10,7 +11,6 @@ import { isDockerRuntime, usesLocalAssetStorage } from '../utils/Environment.js'
 
 import OpenAI, { toFile } from "openai";
 import {
-  getDefaultUserInferenceModel,
   normalizeInferenceModel,
 } from '../inference/InferenceModels.js';
 import { createCompatibleInferenceChatCompletion } from '../OpenAI.js';
@@ -192,7 +192,7 @@ export async function getImage1OutpaintImageFromApi(payload) {
 export async function getAlternatePromptFromPrompt(
   prompt,
   retryCount,
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   userInferenceAuthorization,
 ) {
   const systemPrompt = `
@@ -227,12 +227,12 @@ export async function getAlternatePromptFromPrompt(
 
 export async function sendAssistantMessageRequest(
   messageList,
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   userInferenceAuthorization,
 ) {
 
+  const inferenceModel = normalizeInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
   try {
-    const inferenceModel = normalizeInferenceModel(userInferenceModel);
     const payload = {
       messages: messageList,
       model: inferenceModel,

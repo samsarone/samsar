@@ -15,7 +15,7 @@ import '../../src/index.css';
 const scenario = vi.hoisted(() => ({ user: {} }));
 const headers = { headers: { Authorization: 'Bearer create-browser-test' } };
 
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../../src/contexts/UserContext.jsx', () => ({ useUser: () => scenario.user }));
 vi.mock('../../src/utils/web.jsx', async (importOriginal) => ({
   ...await importOriginal(),
@@ -65,6 +65,7 @@ beforeEach(() => {
     userFetching: false,
   };
   setUiLanguage('en');
+  axios.put.mockReset().mockImplementation(async (_url, body) => ({ data: body }));
   axios.post.mockReset().mockResolvedValue({ data: { request_id: 'created-video', session_id: 'created-video' } });
   axios.get.mockReset();
 });
@@ -92,13 +93,22 @@ for (const theme of ['light', 'dark']) {
       await userEvent.keyboard('{Escape}');
       expect(view.container.querySelectorAll('textarea')).toHaveLength(1);
       expect(view.container.querySelectorAll('select')).toHaveLength(2);
+      const promptBounds = prompt.element().getBoundingClientRect();
+      const promptLabel = view.container.querySelector('label[for="create-prompt"]').getBoundingClientRect();
       for (const label of view.container.querySelectorAll('label[for="create-duration"], label[for="create-aspect-ratio"]')) {
+        const bounds = label.control.getBoundingClientRect();
+        expect(bounds.bottom).toBeLessThanOrEqual(promptBounds.top);
+        expect(bounds.left).toBeGreaterThanOrEqual(promptBounds.left);
+        expect(bounds.right).toBeLessThanOrEqual(promptBounds.right);
+        if (width >= 640) {
+          expect(bounds.top).toBeLessThanOrEqual(promptLabel.top);
+          expect(bounds.bottom).toBeGreaterThanOrEqual(promptLabel.bottom);
+        }
         expect(label.getBoundingClientRect().height).toBeGreaterThan(12);
         expect(label.control.offsetHeight).toBeGreaterThanOrEqual(44);
       }
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
       expect(document.querySelector('[data-app-top-nav]').scrollWidth).toBeLessThanOrEqual(width);
-      const promptBounds = prompt.element().getBoundingClientRect();
       const submitBounds = submit.element().getBoundingClientRect();
       const headingBounds = page.getByRole('heading', { name: 'Create video', exact: true }).element().getBoundingClientRect();
       const navigationBounds = document.querySelector('[data-app-top-nav]').getBoundingClientRect();
@@ -113,12 +123,12 @@ for (const theme of ['light', 'dark']) {
       await expect.poll(() => artwork.naturalWidth).toBeGreaterThan(0);
       expect(artwork.currentSrc.includes('-portrait-')).toBe(width <= 640);
       await page.screenshot({ path: `test-results/create-landing-${theme}-${width}.png` });
-      const help = page.getByRole('button', { name: 'About Create defaults', exact: true });
+      const help = page.getByRole('button', { name: 'Video options', exact: true });
       await help.click();
-      const guidance = page.getByRole('dialog', { name: 'Create defaults', exact: true });
+      const guidance = page.getByRole('dialog', { name: 'Video options', exact: true });
       await expect.element(guidance).toBeVisible();
       await expect.element(guidance).toHaveTextContent('Saved defaults: 60s · 16:9');
-      await expect.element(guidance).toHaveTextContent('Duration and aspect ratio changes here apply only to this video.');
+      await expect.element(guidance).toHaveTextContent('Your duration and aspect ratio choices are saved for future videos.');
       await expect.element(page.getByRole('link', { name: 'Change defaults', exact: true })).toHaveAttribute('href', '/account/settings/defaults');
       const guidanceBounds = guidance.element().getBoundingClientRect();
       expect(guidanceBounds.left).toBeGreaterThanOrEqual(0);
@@ -142,10 +152,10 @@ it('submits the defaults from the visible form and opens the video progress rout
     expect.stringContaining('/v2/video/step/text_to_video'),
     { input: {
       prompt: 'A quiet city waking up',
-      inference_model: 'claude-opus-5.5',
+      inference_model: 'claude-fable-5.2',
       effort: 'high',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'KLINGIMGTOVID4',
+      video_model: 'HAPPYHORSEI2V',
       duration: 60,
       aspect_ratio: '16:9',
       language: 'auto',
@@ -158,6 +168,28 @@ it('submits the defaults from the visible form and opens the video progress rout
   );
   expect(localStorage.getItem('videoSessionId')).toBe('created-video');
   expect(sessionStorage.getItem('samsarCreatePrompt')).toBeNull();
+});
+
+it('opens video options with the keyboard and renders selected subtitles on mobile', async () => {
+  await page.viewport(375, 812);
+  mount('light');
+  const options = page.getByRole('button', { name: 'Video options', exact: true });
+  await expect.element(options).toBeVisible();
+  options.element().focus();
+  await userEvent.keyboard('{Enter}');
+  const panel = page.getByRole('dialog', { name: 'Video options', exact: true });
+  const checkbox = panel.getByRole('checkbox', { name: 'Enable subtitles' });
+  await expect.element(checkbox).toHaveFocus();
+  await userEvent.keyboard(' ');
+  const language = panel.getByRole('combobox', { name: 'Subtitle language' });
+  await expect.element(language).toHaveValue('');
+  await language.selectOptions('en');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(options).toHaveFocus();
+  await page.getByRole('textbox', { name: 'Describe your video' }).fill('A city at sunrise');
+  await page.getByRole('button', { name: 'Create video', exact: true }).click();
+  await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/vidgenie/created-video?view=preview');
+  expect(axios.post.mock.calls[0][1].input).toMatchObject({ language: 'auto', enable_subtitles: true, subtitle_language: 'en' });
 });
 
 it('takes an underfunded user to billing and retains their video prompt', async () => {

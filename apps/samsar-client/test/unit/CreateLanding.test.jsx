@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 
 const scenario = vi.hoisted(() => ({ user: {}, headers: {}, deployment: {}, inference: {}, standalone: false }));
-vi.mock('axios', () => ({ default: { post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { put: vi.fn(), post: vi.fn() } }));
 vi.mock('../../src/contexts/UserContext.jsx', () => ({ useUser: () => scenario.user }));
 vi.mock('../../src/utils/web.jsx', () => ({ getHeaders: () => scenario.headers }));
 vi.mock('../../src/hooks/useDeploymentModelAvailability.js', () => ({ useDeploymentModelAvailability: () => scenario.deployment }));
@@ -12,9 +12,10 @@ vi.mock('../../src/hooks/useInferenceModelAvailability.js', () => ({ useInferenc
 vi.mock('../../src/components/common/OverflowContainer.tsx', () => ({ default: ({ children }) => <div>{children}</div> }));
 vi.mock('../../src/utils/environment.jsx', () => ({ get IS_STANDALONE_DEPLOYMENT() { return scenario.standalone; } }));
 vi.mock('../../src/components/landing/CreatePublishedGallery.jsx', () => ({
-  default: ({ inferenceModel, videoModel, language }) => <section aria-label="Published videos">{[inferenceModel, videoModel, language].join(' · ')}</section>,
+  default: (props) => <section aria-label="Published videos">{JSON.stringify(props)}</section>,
 }));
 vi.mock('../../src/components/oneshot_editor/OneshotEditorContainer.jsx', () => ({ preloadOneshotEditor: vi.fn().mockResolvedValue(undefined) }));
+import { GuidedHelpProvider } from '../../src/components/guidedHelp/GuidedHelpContext.jsx';
 import CreateLanding from '../../src/components/landing/CreateLanding.jsx';
 
 function CurrentRoute() {
@@ -35,10 +36,32 @@ beforeEach(() => {
   scenario.deployment = { isStandaloneDeployment: false, isLoading: false };
   scenario.inference = { isLoading: false };
   scenario.standalone = false;
+  axios.put.mockReset().mockImplementation(async (_url, body) => ({ data: body }));
   axios.post.mockReset().mockResolvedValue({ data: { session_id: 'new-video', request_id: 'new-video' } });
 });
 
 describe('simple create landing', () => {
+  it('lets guests restore hidden tips in Video options without submitting their draft', async () => {
+    scenario.user.user = null;
+    const key = 'samsar.guidedHelp.v1:guest';
+    localStorage.setItem(key, JSON.stringify({ enabled: false, seen: ['create-options'] }));
+    render(<MemoryRouter initialEntries={['/create']}>
+      <GuidedHelpProvider><CreateLanding /><CurrentRoute /></GuidedHelpProvider>
+    </MemoryRouter>);
+
+    enterPrompt('An unfinished idea');
+    fireEvent.click(screen.getByRole('button', { name: 'Video options' }));
+    const checkbox = await screen.findByRole('checkbox', { name: 'Show page tips' });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(JSON.parse(localStorage.getItem(key))).toMatchObject({ enabled: true, seen: ['create-options'] });
+    expect(screen.getByRole('textbox')).toHaveValue('An unfinished idea');
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/create');
+    expect(axios.post).not.toHaveBeenCalled();
+    expect(axios.put).not.toHaveBeenCalled();
+  });
+
   it('shows a prompt, visible render estimate and duration controls without creating a session', () => {
     mount();
     expect(screen.getByRole('heading', { name: 'Create video' })).toBeVisible();
@@ -46,8 +69,8 @@ describe('simple create landing', () => {
     expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('60');
     expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('16:9');
     expect(screen.getByRole('status', { name: 'Render estimate' })).toHaveTextContent('2,160 credits');
-    expect(screen.getByRole('button', { name: 'About Create defaults' })).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Claude Opus 5.5' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Video options' })).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Claude Fable 5.2' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.getByRole('textbox')).toHaveAttribute('maxlength', '4000');
     expect(screen.getByRole('button', { name: 'Create video' })).toBeDisabled();
@@ -69,8 +92,8 @@ describe('simple create landing', () => {
     submit();
     await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/vidgenie/new-video?view=preview'));
     expect(axios.post).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/v2/video/step/text_to_video'), { input: {
-      prompt: 'A quiet city waking up', inference_model: 'claude-opus-5.5', image_model: 'GPTIMAGE2.5',
-      video_model: 'KLINGIMGTOVID4', duration: 60, aspect_ratio: '16:9', language: 'auto',
+      prompt: 'A quiet city waking up', inference_model: 'claude-fable-5.2', image_model: 'GPTIMAGE2.5',
+      video_model: 'HAPPYHORSEI2V', duration: 60, aspect_ratio: '16:9', language: 'auto',
       enable_subtitles: false, generation_step_mode: 'one_step', auto_render_full_video: true,
       manual_step_stages: [], effort: 'high',
     } }, scenario.headers);
@@ -84,20 +107,60 @@ describe('simple create landing', () => {
     localStorage.setItem('videoSessionId', 'previous');
     mount();
     expect(screen.getByRole('link', { name: 'External Studio' })).toHaveAttribute('href', '/external/studio');
+    fireEvent.click(screen.getByRole('button', { name: 'Video options' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Enable subtitles' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Subtitle language' }), { target: { value: 'th' } });
     enterPrompt();
     submit();
     await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/external/studio?request=partner%2Frequest'));
     expect(axios.post).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/v1/external_users/text_to_video'), {
-      input: expect.objectContaining({ prompt: 'A quiet city waking up', duration: 60 }),
+      input: expect.objectContaining({ prompt: 'A quiet city waking up', duration: 60, language: 'auto', enable_subtitles: true, subtitle_language: 'th' }),
     }, scenario.headers);
     expect(axios.post.mock.calls[0][1].input).not.toHaveProperty('generation_step_mode');
+    expect(axios.put).not.toHaveBeenCalled();
     expect(localStorage.getItem('videoSessionId')).toBe('previous');
+  });
+
+  it('omits a selected subtitle language when subtitles are switched off before rendering', async () => {
+    scenario.user.user.createDefaults = { enableSubtitles: true };
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Video options' }));
+    const language = await screen.findByRole('combobox', { name: 'Subtitle language' });
+    fireEvent.change(language, { target: { value: 'th' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable subtitles' }));
+    expect(screen.queryByRole('combobox', { name: 'Subtitle language' })).toBeNull();
+    enterPrompt(); submit();
+    await waitFor(() => expect(axios.post).toHaveBeenCalledOnce());
+    expect(axios.post.mock.calls[0][1].input.enable_subtitles).toBe(false);
+    expect(axios.post.mock.calls[0][1].input).not.toHaveProperty('subtitle_language');
+    expect(axios.put).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/users/create_defaults'), { createDefaults: { enableSubtitles: false } }, scenario.headers);
+  });
+
+  it('renders without subtitles when a standalone deployment lacks a subtitle provider', async () => {
+    scenario.user.user.createDefaults = { enableSubtitles: true };
+    scenario.deployment = {
+      isStandaloneDeployment: true, hasSubtitleGenerationCredentials: false,
+      textToVideoImageModelValues: ['GPTIMAGE2.5'], textToVideoVideoModelValues: ['HAPPYHORSEI2V'],
+    };
+    scenario.inference.modelValues = ['claude-fable-5.2'];
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Video options' }));
+    const checkbox = await screen.findByRole('checkbox', { name: 'Enable subtitles' });
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText('OpenAI or Samsar configuration is required to generate subtitles.')).toBeVisible();
+    enterPrompt(); submit();
+    await waitFor(() => expect(axios.post).toHaveBeenCalledOnce());
+    expect(axios.post.mock.calls[0][1].input.enable_subtitles).toBe(false);
+    expect(axios.put).not.toHaveBeenCalled();
   });
 
   it('links partner accounts with insufficient credits to their own recharge form', () => {
     scenario.user.user = { _id: 'partner', isExternalUser: true, generationCredits: 0 };
     mount();
-    expect(screen.getByRole('link', { name: 'Purchase credits' })).toHaveAttribute('href', '/external/studio#credits');
+    const billing = screen.getByRole('link', { name: 'Purchase credits' });
+    expect(billing).toHaveAttribute('href', '/external/studio#credits');
+    expect(billing).toHaveAttribute('data-help-credit-blocked', 'true');
     enterPrompt();
     expect(screen.getByRole('button', { name: 'Create video' })).toBeDisabled();
   });
@@ -105,7 +168,8 @@ describe('simple create landing', () => {
   it('honors model and language preferences saved in account settings', async () => {
     scenario.user.user = { _id: 'user', selectedInferenceModel: 'gpt-6.1-sol', selectedInferenceEffort: 'xhigh', agentImageModel: 'SEEDREAM', agentVideoModel: 'VEO3.1I2V', preferredLanguage: 'ja' };
     mount();
-    expect(await screen.findByRole('region', { name: 'Published videos' })).toHaveTextContent('gpt-6.1-sol · VEO3.1I2V · ja');
+    const gallery = await screen.findByRole('region', { name: 'Published videos' });
+    expect(JSON.parse(gallery.textContent)).toEqual({ videoModel: 'VEO3.1I2V', isCreatePage: true });
     enterPrompt(); submit();
     await waitFor(() => expect(axios.post).toHaveBeenCalled());
     expect(axios.post.mock.calls[0][1].input).toMatchObject({ inference_model: 'gpt-6.1-sol', effort: 'xhigh', image_model: 'SEEDREAM', video_model: 'VEO3.1I2V', language: 'ja' });
@@ -120,6 +184,61 @@ describe('simple create landing', () => {
     expect(screen.getByRole('textbox')).toHaveValue('A quiet city waking up');
   });
 
+  it('restores guest choices on reload and uses the signed-in account’s preferences after login', () => {
+    scenario.user.user = null;
+    const first = mount();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '30' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Aspect ratio' }), { target: { value: '9:16' } });
+    first.unmount();
+    const view = mount();
+    expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('30');
+    expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('9:16');
+    scenario.user.user = { _id: 'returning', createDefaults: { duration: 120, aspectRatio: '1:1' } };
+    view.rerender(<MemoryRouter><CreateLanding /><CurrentRoute /></MemoryRouter>);
+    expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('120');
+    expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('1:1');
+    expect(axios.put).not.toHaveBeenCalled();
+  });
+
+  it('saves rapid edits in selection order and reloads the confirmed values without writing defaults on mount', async () => {
+    let completeFirst;
+    const saved = {};
+    axios.put.mockImplementation(async (_url, { createDefaults }) => {
+      if (createDefaults.duration === 30) await new Promise((resolve) => { completeFirst = resolve; });
+      Object.assign(saved, createDefaults);
+      return { data: { createDefaults: { ...saved } } };
+    });
+    const view = mount();
+    expect(axios.put).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '30' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '90' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Aspect ratio' }), { target: { value: '9:16' } });
+    await waitFor(() => expect(axios.put).toHaveBeenCalledTimes(1));
+    await act(async () => completeFirst());
+    await waitFor(() => expect(saved).toEqual({ duration: 90, aspectRatio: '9:16' }));
+    view.unmount();
+    scenario.user.user.createDefaults = { ...saved };
+    mount();
+    expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('90');
+    expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('9:16');
+    expect(axios.put).toHaveBeenCalledTimes(3);
+  });
+
+  it('restores a rejected choice and keeps its error visible after a different preference saves', async () => {
+    axios.put.mockRejectedValueOnce(new Error('Could not persist duration'));
+    mount();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '30' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Aspect ratio' }), { target: { value: '9:16' } });
+    await waitFor(() => expect(axios.put).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('alert')).toHaveTextContent('Unable to save Create defaults.');
+    expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('60');
+    expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('9:16');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '30' } });
+    await waitFor(() => expect(axios.put).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('30');
+  });
+
   it('links a rejected render to billing using the server quote and keeps the draft for an affordable retry', async () => {
     scenario.user.user.generationCredits = 3000;
     axios.post.mockRejectedValueOnce({ response: { status: 402, data: { message: 'Insufficient credits.', requiredCredits: 2160, availableCredits: 1100 } } });
@@ -131,6 +250,7 @@ describe('simple create landing', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This render needs 3,240 credits. Your balance is 1,100.');
     fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '30' } });
     expect(screen.queryByRole('link', { name: 'Purchase credits' })).toBeNull();
+    expect(document.querySelector('[data-help-credit-blocked]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Create video' })).toBeEnabled();
     submit();
     await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/vidgenie/new-video'));
@@ -183,7 +303,7 @@ it('uses persisted Create defaults and forwards a duration override with the cho
   enterPrompt(); submit();
   await waitFor(() => expect(axios.post).toHaveBeenCalled());
   expect(axios.post.mock.calls[0][1].input).toMatchObject({ inference_model: 'gpt-6.2-astra', effort: 'xhigh', image_model: 'SEEDREAM', video_model: 'SEEDANCE2.5I2V', duration: 90, aspect_ratio: '9:16', enable_subtitles: true });
-  expect(scenario.user.user.createDefaults.duration).toBe(60);
+  expect(axios.put).toHaveBeenCalledWith(expect.stringContaining('/users/create_defaults'), { createDefaults: { duration: 90 } }, scenario.headers);
 });
 
 it('shows provider billing instead of an invented credit estimate in standalone deployments', () => {
@@ -259,18 +379,18 @@ it('explains saved defaults and links to account defaults without changing rende
   scenario.user.user = { _id: 'user', createDefaults: { duration: 60, aspectRatio: '9:16', enableSubtitles: true } };
   mount();
   fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '90' } });
-  expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveAttribute('title', 'Saved default: 60 seconds. Changes here apply only to this video.');
-  expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveAttribute('title', 'Saved default: 9:16. Changes here apply only to this video.');
-  expect(screen.queryByRole('link', { name: 'Claude Opus 5.5' })).toBeNull();
-  expect(screen.queryByRole('dialog', { name: 'Create defaults' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'About Create defaults' }));
-  const guidance = await screen.findByRole('dialog', { name: 'Create defaults' });
-  const model = screen.getByRole('link', { name: 'Claude Opus 5.5' });
+  expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveAttribute('title', 'Default duration: 90 seconds.');
+  expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveAttribute('title', 'Default aspect ratio: 9:16.');
+  expect(screen.queryByRole('link', { name: 'Claude Fable 5.2' })).toBeNull();
+  expect(screen.queryByRole('dialog', { name: 'Video options' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Video options' }));
+  const guidance = await screen.findByRole('dialog', { name: 'Video options' });
+  const model = screen.getByRole('link', { name: 'Claude Fable 5.2' });
   expect(model).toHaveAttribute('href', '/account/settings/defaults');
-  expect(model).toHaveAttribute('title', 'Text model: Claude Opus 5.5. Change in Defaults.');
-  expect(guidance).toHaveTextContent('Saved defaults: 60s · 9:16');
-  expect(guidance).toHaveTextContent('Subtitles: On');
-  expect(guidance).toHaveTextContent('Duration and aspect ratio changes here apply only to this video.');
+  expect(model).toHaveAttribute('title', 'Text model: Claude Fable 5.2. Change in Defaults.');
+  expect(guidance).toHaveTextContent('Saved defaults: 90s · 9:16');
+  expect(screen.getByRole('checkbox', { name: 'Enable subtitles' })).toBeChecked();
+  expect(guidance).toHaveTextContent('Your duration and aspect ratio choices are saved for future videos.');
   expect(screen.getByRole('link', { name: 'Change defaults' })).toHaveAttribute('href', '/account/settings/defaults');
   expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('90');
   fireEvent.click(screen.getByRole('link', { name: 'Change defaults' }));

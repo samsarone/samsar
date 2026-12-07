@@ -250,6 +250,39 @@ body.theme-dark {
 .workspace-page { color: var(--panel-text); }
 .workspace-scroll { min-width: 0; min-height: 0; overscroll-behavior: contain; }
 .app-panel { color: var(--panel-text); background-color: var(--panel-background); border-color: var(--panel-border); }
+
+/* Image and audio use Studio's inset panels, with room for the editing form. */
+.media-editor-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 360px);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  gap: var(--workspace-inset);
+  padding: calc(var(--app-nav-height) + var(--workspace-inset)) var(--workspace-inset) var(--workspace-inset);
+  overflow: hidden;
+}
+.media-editor-tool {
+  @apply flex min-h-9 w-full min-w-0 items-center gap-2 rounded-md border border-line bg-surface-raised px-2.5 py-1.5 text-left text-label font-semibold text-fg-secondary transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus;
+}
+.media-editor-tool[aria-expanded="true"], .media-editor-tool[aria-pressed="true"] {
+  @apply border-rose-200 bg-rose-50 text-rose-800 dark:border-[#f6c453]/45 dark:bg-[#f6c453]/15 dark:text-[#ffe0a3];
+}
+.media-editor-tools {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  padding-bottom: calc(var(--assistant-sidebar-safe-bottom, 0px) + 1rem);
+}
+@media (max-width: 767px) {
+  .media-editor-workspace {
+    --workspace-inset: 8px;
+    --app-nav-height: 50px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
 .app-panel-header { color: var(--panel-text); background-color: var(--panel-raised); border-color: var(--panel-border); }
 .app-panel-body { min-width: 0; min-height: 0; overscroll-behavior: contain; }
 .app-panel-header-scroll { max-height: min(40dvh, 360px); overflow: auto; overscroll-behavior: contain; }

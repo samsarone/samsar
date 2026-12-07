@@ -2,7 +2,7 @@ import { collectGeminiStream } from './ProviderStreaming.js';
 import { getGoogleAccessToken, getGoogleCloudConfig } from './GoogleADC.js';
 import {
   DEFAULT_GEMINI_4_CARBON_VERTEX_MODEL,
-  DEFAULT_INFERENCE_MODEL,
+  isGeminiInferenceModel,
   getProviderModelForInferenceModel,
 } from './InferenceModels.js';
 import { runExternalInferenceWithRetry } from './ExternalInferenceRetry.js';
@@ -46,10 +46,7 @@ function resolveGeminiLocation(options = {}) {
 }
 
 function resolveGeminiModel(model) {
-  const providerModel = normalizeString(getProviderModelForInferenceModel(model));
-  return providerModel && providerModel !== DEFAULT_INFERENCE_MODEL
-    ? providerModel
-    : DEFAULT_GEMINI_4_CARBON_VERTEX_MODEL;
+  return getProviderModelForInferenceModel(isGeminiInferenceModel(model) ? model : DEFAULT_GEMINI_4_CARBON_VERTEX_MODEL);
 }
 
 function buildVertexGenerateContentUrl({ projectId, location, model }) {

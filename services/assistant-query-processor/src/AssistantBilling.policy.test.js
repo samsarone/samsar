@@ -3,11 +3,11 @@ import test from 'node:test';
 import { calculateAssistantCreditsFromUsage, normalizeAssistantResponseUsage } from './AssistantBilling.js';
 
 for (const [model, expectedCost] of [
-  ['gpt-6-astra', 0.15], ['gpt-6.1-sol', 0.03], ['google/gemini-4-carbon', 0.03],
+  ['gpt-6-astra', 0.15], ['gpt-6.1-sol', 0.03], ['google/gemini-4-carbon', 0.06],
   ['qwen/qwen3.8-max', 0.026], ['moonshotai/kimi-k3', 0.045], ['anthropic/claude-opus-5.5', 0.06],
 ]) {
   test(`${model}: assistant charge is exactly 120% of the checked-in token tariff`, () => {
-    const result = calculateAssistantCreditsFromUsage({ model,
+    const result = calculateAssistantCreditsFromUsage({ model, pricingTimestampMs: Date.UTC(2026, 11, 1),
       usage: { prompt_tokens: 10000, completion_tokens: 1000, cost: 999 }, adapter: 'openrouter' });
     assert.equal(result.costUsd, expectedCost);
     assert.equal(result.pricingMultiplier, 1.2);

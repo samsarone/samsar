@@ -1,5 +1,6 @@
 import { consumeInitialSessionDetails, sessionAuthorization } from '../../utils/sessionDetailsRequest.js';
 import SessionLoadError from '../common/SessionLoadError.jsx';
+import { isWalletShortfall } from '../guidedHelp/creditEvents.js';
 import { readStudioPostProcessingHandoff } from './util/studioPostProcessingHandoff.js';
 import { canFallbackToVideoStatus } from '../../utils/sessionLoadingPolicy.mjs';
 import ExpressPostProcessingDialog from './advanced/ExpressPostProcessingDialog.jsx';
@@ -2295,7 +2296,8 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
         if (postProcessingHandoff) clearAdvancedVideoEditPendingSession(id);
         if (renderStatus === 'FAILED') {
           clearAdvancedVideoEditPendingSession(id);
-          toast.error(renderData.generationError || sessionData?.generationError || uiText("Video render failed."), {
+          const message = renderData.generationError || sessionData?.generationError || uiText("Video render failed.");
+          toast.error(isWalletShortfall(message) ? <span data-help-credit-blocked="true">{message}</span> : message, {
             position: "bottom-center",
             className: "custom-toast",
           });
@@ -4752,6 +4754,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
             <span>{sharedViewPromptLabel}</span>
             <button
               type="button"
+              data-help-target="studio-shared-access"
               className={`pointer-events-auto rounded-lg px-3 py-1.5 text-xs font-semibold transition ${sharedViewPromptButtonClassName}`}
               onClick={(event) => {
                 event.stopPropagation();

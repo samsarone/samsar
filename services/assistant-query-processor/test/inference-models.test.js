@@ -23,10 +23,12 @@ import {
 } from '../src/AssistantBilling.js';
 import { getAssistantReasoningEffort } from '../src/OpenAI.js';
 
-test('defaults assistant inference to GPT 6.2 Astra', () => {
+test('defaults assistant inference to Claude Fable 5.2 and preserves explicit Astra selections', () => {
   assert.equal(GPT_56_SOL_INFERENCE_MODEL, 'gpt-6.2-astra');
-  assert.equal(DEFAULT_INFERENCE_MODEL, GPT_56_SOL_INFERENCE_MODEL);
-  assert.equal(normalizeInferenceModel('GPT 6.2 Astra'), DEFAULT_INFERENCE_MODEL);
+  assert.equal(DEFAULT_INFERENCE_MODEL, 'claude-fable-5.2');
+  assert.equal(normalizeInferenceModel(), DEFAULT_INFERENCE_MODEL);
+  assert.equal(getProviderModelForInferenceModel(), 'claude-fable-5-2');
+  assert.equal(normalizeInferenceModel('GPT 6.2 Astra'), GPT_56_SOL_INFERENCE_MODEL);
   assert.equal(getProviderModelForInferenceModel('gpt-6.2-astra'), 'gpt-6.2-astra');
   assert.equal(GPT_56_SOL_REASONING_EFFORT, 'high');
   assert.equal(
@@ -35,7 +37,7 @@ test('defaults assistant inference to GPT 6.2 Astra', () => {
   );
 });
 
-test('keeps Gemini reasoning settings separate from the GPT 6.2 Astra default', () => {
+test('keeps Gemini reasoning settings separate from GPT reasoning settings', () => {
   assert.equal(
     getAssistantReasoningEffort('gemini-4-carbon', {
       reasoningEffort: 'medium',

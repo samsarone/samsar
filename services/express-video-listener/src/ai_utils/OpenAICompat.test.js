@@ -222,3 +222,13 @@ test('compat dispatch does not leak external retry controls into native Qwen', a
   assert.equal(Object.hasOwn(capturedPayload, 'externalMaxRetries'), false);
   assert.equal(Object.hasOwn(capturedPayload, 'maxRetries'), false);
 });
+
+test('a standalone installation without an inference route rejects an implicit completion before dispatch', async (t) => {
+  const previousEnv = process.env;
+  t.after(() => { process.env = previousEnv; });
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone' };
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected provider request'));
+  const expected = { code: 'NO_INFERENCE_MODEL_CONFIGURED' };
+  await assert.rejects(createCompatibleChatCompletion({}, { messages: [], model: '' }), expected);
+  assert.equal(fetch.mock.callCount(), 0);
+});

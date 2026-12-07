@@ -30,6 +30,7 @@ import {
 import {
   validateExpressImageModelKey,
 } from './PromptUtils.js';
+import { filterModelsForDeploymentAvailability } from './DeploymentModelConfig.js';
 import { normalizeAPIKeyUsageContext } from './RequestAuthContext.js';
 import { shouldBypassGenerationCredits } from '../../utils/EnvironmentUtils.js';
 import {
@@ -38,7 +39,8 @@ import {
   isBranchedVideoModel,
 } from '../../consts/BranchedModelOptions.js';
 import {
-  DEFAULT_INFERENCE_MODEL,
+  INFERENCE_MODEL_OPTIONS,
+  getDefaultUserInferenceModel,
   INFERENCE_REASONING_EFFORTS,
 } from '../../consts/InferenceModels.js';
 import {
@@ -136,6 +138,15 @@ function readTextToInteractiveVideoSessionId(payload = {}) {
   return values[0];
 }
 
+function getDefaultBranchedInferenceModel() {
+  const preferred = getDefaultUserInferenceModel();
+  if (isBranchedInferenceModel(preferred)) return preferred;
+  const available = filterModelsForDeploymentAvailability(
+    INFERENCE_MODEL_OPTIONS.filter((option) => option.isBranchedInferenceModel && option.exposeInCatalog !== false),
+  );
+  return available[0]?.value || '';
+}
+
 export function normalizeTextToInteractiveVideoPayload(payload = {}) {
   if (!isObject(payload)) {
     throw buildError('Request payload must be a JSON object.', 400, 'INVALID_REQUEST_PAYLOAD');
@@ -157,7 +168,7 @@ export function normalizeTextToInteractiveVideoPayload(payload = {}) {
       'inference_model',
       'INVALID_INFERENCE_MODEL',
     )
-    : DEFAULT_INFERENCE_MODEL;
+    : getDefaultBranchedInferenceModel();
   const { inferenceModel, inferenceEffort } = resolveEffectiveInferenceSettings({
     inference_model: inferenceModelInput,
     ...(hasOwn(source, 'effort') ? { effort: source.effort } : {}),
@@ -472,7 +483,7 @@ export async function createTextToInteractiveVideoDraftSession({
   const sessionId = await createBlankSession(userId);
   const defaults = {
     duration: 30,
-    inferenceModel: DEFAULT_INFERENCE_MODEL,
+    inferenceModel: getDefaultBranchedInferenceModel(),
     effort: INFERENCE_REASONING_EFFORTS.Inference,
     imageModel: 'NANOBANANAPRO',
     videoModel: 'COSMOS3SUPERI2V',
@@ -567,7 +578,7 @@ export async function validateTextToInteractiveVideoSessionInput({
     inference_model:
       source.inference_model ?? source.inferenceModel ??
       defaults.inferenceModel ?? draftSession.expressGenerationInferenceModel ??
-      DEFAULT_INFERENCE_MODEL,
+      getDefaultBranchedInferenceModel(),
     effort:
       source.effort ?? source.reasoning_effort ?? source.reasoningEffort ??
       defaults.effort ?? draftSession.expressGenerationInferenceEffort ??

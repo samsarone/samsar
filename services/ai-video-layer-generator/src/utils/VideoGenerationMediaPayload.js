@@ -49,6 +49,15 @@ function normalizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function isNativeGmiSeedanceSoundEffect(payload, provider = payload.submittedAdapter) {
+  return payload.model === 'SEEDANCE2.5I2V' && provider === 'gmicloud' &&
+    normalizeString(payload.generationType || payload.layerAiVideoType).toLowerCase() === 'sound_effect' &&
+    payload.samsarExternalProviderStage !== 'sound_effect_generation' &&
+    payload.samsarExternalVideoRoute !== 'sound_effect' &&
+    START_IMAGE_KEYS.some(key => normalizeString(payload[key])) &&
+    !VIDEO_KEYS.some(key => normalizeString(payload[key]));
+}
+
 async function normalizePresentFields(payload, keys, mediaKind, normalizeMediaUrl) {
   for (const key of keys) {
     if (typeof payload[key] === 'string' && payload[key].trim()) {
@@ -100,7 +109,7 @@ export async function normalizeSelectedVideoGenerationMediaPayload(
 
   if (
     SOUND_EFFECT_MODELS.has(model) ||
-    (generationType === 'sound_effect' && model !== 'SEEDANCE2.5FLASHI2V') ||
+    (generationType === 'sound_effect' && model !== 'SEEDANCE2.5FLASHI2V' && !isNativeGmiSeedanceSoundEffect(payload)) ||
     generationType === 'text_to_sound_effect'
   ) {
     await normalizePresentFields(payload, VIDEO_KEYS, 'video', normalizeMediaUrl);

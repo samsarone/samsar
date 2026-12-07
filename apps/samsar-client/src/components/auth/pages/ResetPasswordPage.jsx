@@ -178,6 +178,7 @@ export default function ResetPasswordPage() {
               <div>
                 <label htmlFor="reset-password-email" className="block mb-1 text-sm">{copy.emailLabel}</label>
                 <input
+                  data-help-target={allowResend ? undefined : "reset-email"}
                   id="reset-password-email"
                   type="email"
                   autoComplete="email"
@@ -231,6 +232,7 @@ export default function ResetPasswordPage() {
               <div className={resendBodyClass}>{copy.resendBody}</div>
               <button
                 className="w-full bg-indigo-500 hover:bg-indigo-600 text-white rounded py-2 font-medium disabled:opacity-60"
+                data-help-target="reset-resend"
                 onClick={requestNewLink}
                 disabled={resendStatus === 'pending'}
               >

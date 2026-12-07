@@ -6,8 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   envDir: false,
   plugins: [react(), tailwindcss()],
-  // Keep React on one dependency graph when a browser test loads Home lazily.
-  optimizeDeps: { include: ['react-dom/client'] },
+  // Prebundle the portal and renderer together so lazy routes share React's dispatcher.
+  optimizeDeps: { include: ['react-dom/client', '@floating-ui/react'] },
   test: {
     include: ['test/browser/**/*.test.jsx'],
     setupFiles: ['./test/setup.js'],

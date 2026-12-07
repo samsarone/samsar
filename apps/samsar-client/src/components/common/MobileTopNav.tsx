@@ -329,8 +329,8 @@ export default function MobileTopNav(props) {
   return (
     <div data-app-top-nav className={`${navShell} fixed top-0 z-[1200] w-[100vw] ${isGenerationsView ? 'py-2' : 'h-[50px]'}`}>
       <div className={`${isGenerationsView ? 'flex flex-col gap-3 px-3' : 'flex flex-basis items-center h-full'}`}>
-        <div className={isGenerationsView ? 'flex min-h-[44px] items-center justify-between' : 'basis-1/3 pl-2'}>
-          <BrandLogo onClick={() => navigate('/')} className={isGenerationsView ? '' : 'mt-1'} />
+        <div className={isGenerationsView ? 'flex min-h-[44px] items-center justify-between gap-2' : 'flex min-w-0 flex-1 items-center pl-2'}>
+          <BrandLogo onClick={() => navigate('/')} />
           {isGenerationsView && (
             <div className="flex min-w-0 items-center justify-end gap-2">
               <div className="text-xs inline-flex items-center">
@@ -341,7 +341,7 @@ export default function MobileTopNav(props) {
           )}
         </div>
         {!isGenerationsView && (
-          <div className="flex min-w-0 basis-2/3 items-center justify-end gap-2 pr-2">
+          <div className="flex shrink-0 items-center justify-end gap-2 px-2">
             <div className="text-xs inline-flex items-center">
               <div>{addSessionButton}</div>
             </div>
@@ -349,7 +349,7 @@ export default function MobileTopNav(props) {
           </div>
         )}
         {isGenerationsView && (
-          <div className={`grid w-full grid-cols-3 gap-2 rounded-full px-2 py-2 ${colorMode === 'dark'
+          <div className={`grid w-full grid-flow-col auto-cols-fr gap-2 rounded-full px-2 py-2 ${colorMode === 'dark'
             ? 'bg-black/10'
             : 'bg-white/80 backdrop-blur'
           }`}>
@@ -358,11 +358,13 @@ export default function MobileTopNav(props) {
               className={`border border-line-control bg-surface-raised text-fg-body hover:bg-surface-hover ${colorMode === 'dark' ? 'hover:border-[#f6c453]/60' : 'hover:border-slate-300'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-2 py-1.5 text-caption font-semibold transition sm:text-xs`}
               onClick={openVideoEditor}
             >{uiText("Video Editor")}</button>
-            <button
-              type="button"
-              className={`border border-line-control bg-surface-raised text-fg-body hover:bg-surface-hover ${colorMode === 'dark' ? 'hover:border-[#f6c453]/60' : 'hover:border-slate-300'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-2 py-1.5 text-caption font-semibold transition sm:text-xs`}
-              onClick={openImageEditor}
-            >{uiText("Image Editor")}</button>
+            {(!user?._id || user.isExternalUser) && (
+              <button
+                type="button"
+                className={`border border-line-control bg-surface-raised text-fg-body hover:bg-surface-hover ${colorMode === 'dark' ? 'hover:border-[#f6c453]/60' : 'hover:border-slate-300'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-2 py-1.5 text-caption font-semibold transition sm:text-xs`}
+                onClick={openImageEditor}
+              >{uiText("Image Editor")}</button>
+            )}
             <button
               type="button"
               className={`border border-line-control bg-surface-raised text-fg-body hover:bg-surface-hover ${colorMode === 'dark' ? 'hover:border-[#f6c453]/60' : 'hover:border-slate-300'} inline-flex min-h-11 min-w-0 items-center justify-center rounded-full px-2 py-1.5 text-caption font-semibold transition sm:text-xs`}

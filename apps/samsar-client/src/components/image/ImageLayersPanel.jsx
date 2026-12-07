@@ -112,15 +112,9 @@ export default function ImageLayersPanel(props) {
     'text-fg-muted';
   const subtleText =
     "text-fg-tertiary";
-  const panelPaddingClass = isImageStudio ? 'mt-5 rounded-[22px] p-4' : 'mt-4 rounded-xl p-3';
-  const headerLabelClass = isImageStudio ? 'text-base font-semibold' : 'text-sm font-semibold';
-  const countBadgeClass = isImageStudio
-    ? `text-sm px-2.5 py-1 rounded-full ${listBackground} ${subtleText}`
-    : `text-xs px-2 py-0.5 rounded-full ${listBackground} ${subtleText}`;
-  const emptyStateClass = isImageStudio ? `text-sm text-center py-4 ${emptyState}` : `text-xs text-center py-3 ${emptyState}`;
-  const rowClassName = isImageStudio ? 'rounded-xl px-3 py-3 transition' : 'rounded-lg px-2 py-2 transition';
-  const itemTitleClass = isImageStudio ? 'text-sm font-medium truncate' : 'text-xs font-medium truncate';
-  const itemTypeClass = isImageStudio ? `text-xs uppercase tracking-[0.18em] ${subtleText}` : `text-caption uppercase tracking-wide ${subtleText}`;
+  const countBadgeClass = `text-xs px-2 py-0.5 rounded-full ${listBackground} ${subtleText}`;
+  const emptyStateClass = `text-xs text-center py-3 ${emptyState}`;
+  const itemTypeClass = `text-caption uppercase tracking-wide ${subtleText}`;
 
   const applyUpdatedItems = (nextItems, nextSelectedId = null) => {
     setActiveItemList(nextItems);
@@ -148,15 +142,17 @@ export default function ImageLayersPanel(props) {
   };
 
   return (
-    <div className={`${panelPaddingClass} ${cardSurface}`}>
+    <div className={`rounded-lg p-2.5 ${cardSurface}`}>
       <button
         type="button"
+        data-help-target={isImageStudio && items.length ? 'image-layers' : undefined}
+        aria-expanded={!isCollapsed}
         className="w-full flex items-center justify-between"
         onClick={() => setIsCollapsed((prev) => !prev)}
       >
         <div className="flex items-center gap-2">
           <FaLayerGroup className={isImageStudio ? 'text-base' : 'text-sm'} />
-          <div className={headerLabelClass}>{uiText("Layers")}</div>
+          <div className="text-sm font-semibold">{uiText("Layers")}</div>
           <div className={countBadgeClass}>
             {items.length}
           </div>
@@ -167,7 +163,7 @@ export default function ImageLayersPanel(props) {
       </button>
 
       {!isCollapsed && (
-        <div className={`mt-3 rounded-2xl p-3 ${listBackground}`}>
+        <div className={`mt-2 rounded-lg p-1.5 ${listBackground}`}>
           {items.length === 0 ? (
             <div className={emptyStateClass}>{uiText("No layers yet.")}</div>
           ) : (
@@ -194,7 +190,7 @@ export default function ImageLayersPanel(props) {
                             <div
                               ref={dragProvided.innerRef}
                               {...dragProvided.draggableProps}
-                              className={`${rowClassName} ${rowBase} ${
+                              className={`rounded-lg px-2 py-2 transition ${rowBase} ${
                                 isSelected ? rowSelected : ''
                               } ${dragSnapshot.isDragging ? 'shadow-lg' : ''}`}
                               onClick={() => setSelectedId(currentItemId)}
@@ -210,7 +206,7 @@ export default function ImageLayersPanel(props) {
                                 </div>
 
                                 <div className="flex-1 min-w-0">
-                                  <div className={itemTitleClass}>
+                                  <div className="truncate text-xs font-medium">
                                     {getLayerLabel(item, actualIndex)}
                                   </div>
                                   <div className={itemTypeClass}>

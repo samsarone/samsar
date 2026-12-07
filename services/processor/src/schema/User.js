@@ -2,8 +2,8 @@
 import { Schema,model } from 'mongoose';
 import { DEFAULT_LATIN_SUBTITLE_FONT, getSubtitleFontsForLanguage } from '../consts/SubtitleFonts.js';
 import { SUPPORTED_LANGUAGES } from '../consts/SupportedLanguages.js';
-import { DEFAULT_USER_INFERENCE_MODEL } from '../consts/InferenceModels.js';
-import { CREATE_ASPECT_RATIOS, CREATE_DURATIONS } from '../consts/CreateDefaults.js';
+import { getDefaultUserInferenceModel } from '../consts/InferenceModels.js';
+import { CREATE_ASPECT_RATIOS, CREATE_DURATIONS, getDefaultCreateMediaModel } from '../consts/CreateDefaults.js';
 
 
 const UserAPIKey = new Schema({
@@ -169,13 +169,13 @@ const userSchema = new Schema({
   userApiKeys: [UserAPIKey],
   oauthRefreshTokens: [OAuthRefreshToken],
 
-  selectedInferenceModel: {type: String, default: DEFAULT_USER_INFERENCE_MODEL},
+  selectedInferenceModel: {type: String, default: getDefaultUserInferenceModel},
   selectedInferenceEffort: { type: String, enum: ['high', 'xhigh'], default: 'high' },
   // Undefined preserves existing preferences until the user saves Create defaults.
   createDefaults: { type: CreateDefaults, default: undefined },
   selectedInferenceModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  selectedAssistantModel: {type: String, default: DEFAULT_USER_INFERENCE_MODEL},
+  selectedAssistantModel: {type: String, default: getDefaultUserInferenceModel},
   selectedAssistantModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
   assistantSystemPrompt: { type: String, default: null },
 
@@ -207,10 +207,10 @@ const userSchema = new Schema({
 
   speakerOptions: { type: SpeakerOptions, default: null },
 
-  agentVideoModel: { type: String, default: 'KLINGIMGTOVID4'},
+  agentVideoModel: { type: String, default: () => getDefaultCreateMediaModel('videoModel') },
   agentVideoModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  agentImageModel: { type: String, default: 'GPTIMAGE2.5'},
+  agentImageModel: { type: String, default: () => getDefaultCreateMediaModel('imageModel') },
   agentImageModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
   agentSoundEffectModel: { type: String, default: 'MIRELOAI'},

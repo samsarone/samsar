@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { Menu } from '@headlessui/react';
 import { FaStar, FaTimes } from 'react-icons/fa';
 import { useColorMode } from '../../contexts/ColorMode.jsx';
-import { MdAutoAwesome, MdExplore, MdCreateNewFolder, MdFolderOpen, MdKeyboardArrowDown } from 'react-icons/md';
+import { MdAutoAwesome, MdExplore, MdCreateNewFolder, MdFolderOpen, MdKeyboardArrowDown, MdMoreHoriz, MdImage, MdAudiotrack } from 'react-icons/md';
 import SingleSelect from './SingleSelect.jsx';
 import {
   aspectRatioOptions as defaultAspectRatioOptions,
@@ -355,9 +355,22 @@ function AddSessionDropdown(props) {
   const editorActions = [
     { label: t('common.studio'), onSelect: openVideoEditor, icon: MdCreateNewFolder },
     { label: t('common.vidgenie'), onSelect: showAddNewVidGPTSession, icon: FaStar },
-    { label: uiText("Image Editor"), onSelect: openImageEditor, icon: MdCreateNewFolder },
-    { label: uiText("Audio Studio"), onSelect: openAudioEditor, icon: MdCreateNewFolder },
   ];
+  const moreActions = [
+    { label: uiText("Image Editor"), onSelect: openImageEditor, icon: MdImage },
+    { label: uiText("Audio Studio"), onSelect: openAudioEditor, icon: MdAudiotrack },
+  ];
+
+  const renderMenuAction = ({ label, icon: Icon, onSelect }) => (
+    <Menu.Item key={label}>
+      {({ active }) => (
+        <button type="button" onClick={onSelect}
+          className={`flex min-h-10 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs outline-none ${menuItemSurface} ${menuItemMotion} ${active ? 'bg-surface-hover' : ''}`}>
+          <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
+        </button>
+      )}
+    </Menu.Item>
+  );
 
   const handleCreateSessionSubmit = (event) => {
     event.preventDefault();
@@ -375,18 +388,18 @@ function AddSessionDropdown(props) {
           aria-haspopup="dialog"
           className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus:outline-none sm:h-[38px] sm:w-[38px] ${textColor} ${bgColor} ${triggerShadow}`}
         >
-          <MdCreateNewFolder aria-hidden="true" className="text-lg" />
+          {onProjectAction ? <MdAudiotrack aria-hidden="true" className="text-lg" /> : <MdCreateNewFolder aria-hidden="true" className="text-lg" />}
         </button>
       )}
       <Menu as="div" className="relative inline-block max-w-full">
         <Menu.Button
           type="button"
           title={t("common.viewProjects")}
-          className={`group inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-semibold transition-[background-color,border-color,box-shadow,translate,scale] duration-200 ease-out hover:-translate-y-px active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c453] focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-[38px] motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:transition-none ${compact ? 'min-w-0 px-2.5' : 'min-w-[138px] px-3'} ${projectTriggerSurface}`}
+          className={`group inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border py-1.5 font-semibold transition-[background-color,border-color,box-shadow,translate,scale] duration-200 ease-out hover:-translate-y-px active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f6c453] focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-[38px] motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:transition-none ${compact ? 'min-w-0 px-2 max-[359px]:size-11 max-[359px]:p-0' : 'min-w-[138px] px-3 md:max-lg:size-[38px] md:max-lg:min-w-0 md:max-lg:px-0'} ${projectTriggerSurface}`}
         >
-          <MdFolderOpen aria-hidden="true" className="size-4 shrink-0" />
-          <span className="truncate text-xs">{t("common.viewProjects")}</span>
-          <MdKeyboardArrowDown aria-hidden="true" className="size-4 shrink-0 transition-transform duration-200 group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+          <MdFolderOpen aria-hidden="true" className={`size-4 shrink-0 ${compact ? 'min-[360px]:max-[400px]:hidden' : ''}`} />
+          <span className={`truncate text-xs ${compact ? 'max-[359px]:sr-only' : 'md:max-lg:sr-only'}`}>{t("common.viewProjects")}</span>
+          <MdKeyboardArrowDown aria-hidden="true" className={`size-4 shrink-0 transition-transform duration-200 group-aria-expanded:rotate-180 motion-reduce:transition-none ${compact ? 'max-[400px]:hidden' : 'md:max-lg:hidden'}`} />
         </Menu.Button>
 
         <Menu.Items
@@ -410,19 +423,7 @@ function AddSessionDropdown(props) {
             </Menu.Item>
             {(showProjectActions || gotoViewSessionsPage) && <div role="separator" className="my-1 border-t border-line" />}
           </>}
-          {showProjectActions && editorActions.map((action) => (
-            <Menu.Item key={action.label}>
-              {({ active }) => (
-                <button
-                  type="button"
-                  onClick={action.onSelect}
-                  className={`block w-full rounded-md px-3 py-2 text-left text-xs outline-none ${menuItemSurface} ${menuItemMotion} ${active ? 'bg-surface-hover' : ''}`}
-                >
-                  <action.icon className="mb-1 inline-flex" /> {action.label}
-                </button>
-              )}
-            </Menu.Item>
-          ))}
+          {showProjectActions && editorActions.map(renderMenuAction)}
           {gotoViewSessionsPage && <Menu.Item>
             {({ active }) => (
               <button
@@ -437,6 +438,19 @@ function AddSessionDropdown(props) {
           </Menu.Item>}
         </Menu.Items>
       </Menu>
+
+      {showProjectActions && (
+        <Menu as="div" className="relative shrink-0">
+          <Menu.Button type="button" title={uiText("More actions")} aria-label={uiText("More actions")}
+            className={`inline-flex size-11 items-center justify-center rounded-lg focus:outline-none sm:size-[38px] ${textColor} ${bgColor} ${triggerShadow}`}>
+            <MdMoreHoriz aria-hidden="true" className="size-5" />
+          </Menu.Button>
+          <Menu.Items anchor={{ to: 'bottom end', gap: 8 }} portal aria-label={uiText("More actions")}
+            className={`z-[1220] min-w-40 max-w-[calc(100vw-1rem)] rounded-lg p-1 ${menuSurface}`}>
+            {moreActions.map(renderMenuAction)}
+          </Menu.Items>
+        </Menu>
+      )}
 
       {isProjectModalOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[11060] overflow-y-auto overscroll-contain">

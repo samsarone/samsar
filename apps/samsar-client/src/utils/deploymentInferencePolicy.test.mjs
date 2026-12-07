@@ -230,7 +230,9 @@ test('model preferences resolve against the allowed options without mutating can
 });
 
 test('an unset inference preference defaults to Claude and preserves explicit GPT choices', () => {
-  assert.equal(resolveAllowedInferenceModelOption(undefined, MODEL_OPTIONS)?.value, 'claude-opus-5.5');
+  const options = [...MODEL_OPTIONS, { value: 'claude-fable-5.2' }];
+  assert.equal(resolveAllowedInferenceModelOption(undefined, options)?.value, 'claude-fable-5.2');
+  assert.equal(resolveAllowedInferenceModelOption(undefined, MODEL_OPTIONS)?.value, 'gpt-6.2-astra');
   assert.equal(resolveAllowedInferenceModelOption('gpt-6.2-astra', MODEL_OPTIONS)?.value, 'gpt-6.2-astra');
   assert.equal(normalizeDeploymentInferenceModelValue('GPT5.6XHIGH'), 'gpt-6.2-astra');
 });

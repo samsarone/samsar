@@ -28,13 +28,15 @@ import {
   normalizeOpenAIInferenceModel,
 } from './InferenceModels.js';
 
-test('defaults inference model to GPT 6.2 Astra', () => {
+test('defaults to Claude Fable 5.2 while explicit GPT aliases stay on Astra', () => {
+  assert.equal(DEFAULT_INFERENCE_MODEL, 'claude-fable-5.2');
+  assert.equal(getProviderModelForInferenceModel(), 'claude-fable-5-2');
   assert.equal(INFERENCE_MODELS.Inference, 'gpt-6.2-astra');
   assert.equal(INFERENCE_MODEL_KEYS.GPT_56_SOL, 'gpt-6.2-astra');
   assert.equal(INFERENCE_PROVIDER_MODEL_KEYS[INFERENCE_MODEL_KEYS.GPT_56_SOL], 'gpt-6.2-astra');
   assert.equal(normalizeInferenceModel(), DEFAULT_INFERENCE_MODEL);
   assert.equal(normalizeInferenceModel(''), DEFAULT_INFERENCE_MODEL);
-  assert.equal(normalizeInferenceModel('gpt-6.2-astra'), DEFAULT_INFERENCE_MODEL);
+  assert.equal(normalizeInferenceModel('gpt-6.2-astra'), 'gpt-6.2-astra');
   assert.equal(getProviderModelForInferenceModel('gpt-6.2-astra'), 'gpt-6.2-astra');
   assert.equal(GPT_56_SOL_REASONING_EFFORT, 'high');
 });
@@ -65,7 +67,7 @@ test('keeps publication metadata on Sol with explicit xhigh reasoning', () => {
   assert.equal(isOpenAIInferenceModel('gpt-6.2-astra'), true);
 
   // Publication metadata shares the model, while its settings retain xhigh effort.
-  assert.equal(normalizeInferenceModel('gpt-6.2-astra'), DEFAULT_INFERENCE_MODEL);
+  assert.equal(normalizeInferenceModel('gpt-6.2-astra'), 'gpt-6.2-astra');
 });
 
 test('uses the session inference provider for publication metadata', () => {

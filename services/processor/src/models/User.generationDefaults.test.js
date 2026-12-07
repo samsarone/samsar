@@ -5,20 +5,20 @@ import User from '../schema/User.js';
 import { ensureDefaultTextModelsForUser } from './User.js';
 import { getDefaultUserInferenceModel } from '../consts/InferenceModels.js';
 
-test('new users default to Claude Opus 5.5, GPT Image 2.6, and Kling 4', () => {
+test('new users default to Claude Fable 5.2, GPT Image 2.6, and Happy Horse 1.1', () => {
   const user = new User();
-  assert.equal(user.selectedInferenceModel, 'claude-opus-5.5');
-  assert.equal(user.selectedAssistantModel, 'claude-opus-5.5');
+  assert.equal(user.selectedInferenceModel, 'claude-fable-5.2');
+  assert.equal(user.selectedAssistantModel, 'claude-fable-5.2');
   assert.equal(user.agentImageModel, 'GPTIMAGE2.5');
-  assert.equal(user.agentVideoModel, 'KLINGIMGTOVID4');
+  assert.equal(user.agentVideoModel, 'HAPPYHORSEI2V');
   assert.equal(user.selectedInferenceEffort, 'high');
 });
 
 test('missing text preferences receive the new defaults without replacing explicit choices', async () => {
   const missing = { async save() {} };
   await ensureDefaultTextModelsForUser(missing);
-  assert.equal(missing.selectedInferenceModel, 'claude-opus-5.5');
-  assert.equal(missing.selectedAssistantModel, 'claude-opus-5.5');
+  assert.equal(missing.selectedInferenceModel, 'claude-fable-5.2');
+  assert.equal(missing.selectedAssistantModel, 'claude-fable-5.2');
 
   const existing = User.hydrate({
     selectedInferenceModel: 'gpt-6.2-astra',
@@ -42,7 +42,7 @@ test('system inference defaults to Claude and honors an explicit environment sel
   try {
     delete process.env.USER_INFERENCE_MODEL;
     delete process.env.DEFAULT_USER_INFERENCE_MODEL;
-    assert.equal(getDefaultUserInferenceModel(), 'claude-opus-5.5');
+    assert.equal(getDefaultUserInferenceModel(), 'claude-fable-5.2');
     process.env.DEFAULT_USER_INFERENCE_MODEL = 'gpt-6.2-astra';
     assert.equal(getDefaultUserInferenceModel(), 'gpt-6.2-astra');
     process.env.USER_INFERENCE_MODEL = 'gemini-4-carbon';

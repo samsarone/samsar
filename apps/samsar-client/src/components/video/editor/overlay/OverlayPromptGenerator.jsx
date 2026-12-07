@@ -88,15 +88,15 @@ export default function OverlayPromptGenerator(props) {
     : isImageStudioPrompt
     ? "flex w-full min-w-0 items-center gap-4"
     : "flex w-full min-w-0 items-center gap-3";
-  const topControlRowClassName = isPortraitLayout
+  const topControlRowClassName = isPortraitLayout && !isImageStudioPrompt
     ? "flex w-full items-center gap-3"
     : isImageStudioPrompt
     ? "flex w-full flex-wrap items-center gap-4"
     : "flex w-full flex-wrap items-center gap-3";
-  const selectControlGroupClassName = isPortraitLayout
+  const selectControlGroupClassName = isPortraitLayout && !isImageStudioPrompt
     ? "flex shrink-0 items-center"
     : isImageStudioPrompt
-    ? "flex min-w-[240px] flex-1 items-center gap-4"
+    ? "flex w-full min-w-0 flex-auto items-center gap-2"
     : "flex min-w-[220px] flex-1 items-center gap-3";
   const optionRowClassName = isPortraitLayout
     ? isImageStudioPrompt
@@ -358,6 +358,7 @@ export default function OverlayPromptGenerator(props) {
       ) : null}
 
       <TextareaAutosize
+        data-help-target={isImageStudioPrompt ? 'image-prompt' : 'studio-image-prompt'}
         onChange={(event) => setPromptText(event.target.value)}
         placeholder={uiText("Describe your prompt to generate an image")}
         className={`${textareaShell} min-h-[5rem] w-full flex-1 resize-none overflow-y-auto ${isImageStudioPrompt ? "rounded-2xl px-4 py-3.5 text-sm leading-6" : "rounded-lg px-3 py-2"}`}

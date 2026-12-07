@@ -23,6 +23,7 @@ export default function ImageUploadOverlay(props) {
     topH = "top-[60vh]";
   }
 
+  const isImageStudio = props.editorVariant === 'imageStudio';
   const overlaySurface =
     `text-fg border border-line ${colorMode === "dark" ? 'bg-[#181b24]/95 shadow-[0_20px_60px_rgba(0,0,0,0.55)]' : 'bg-white/90 shadow-xl shadow-slate-200/60'}`;
   const buttonShell =
@@ -52,15 +53,16 @@ export default function ImageUploadOverlay(props) {
   return (
     <div
       className={`
-        absolute ${topH} left-1/2 transform -translate-x-1/2
-        z-10
+        absolute ${isImageStudio ? "top-1/2 -translate-y-1/2 max-h-full overflow-auto" : topH} left-1/2 transform -translate-x-1/2
+        ${isImageStudio ? "z-50" : "z-10"}
         ${overlaySurface} backdrop-blur
         flex flex-col items-center
         px-3 py-2
         rounded-lg
-        w-[88vw] max-w-[420px]
+        ${isImageStudio ? "w-full max-w-[420px]" : "w-[88vw] max-w-[420px]"}
         opacity-50 hover:opacity-80 focus-within:opacity-100 transition-opacity duration-150
       `}
+      style={isImageStudio ? { zoom: "var(--image-overlay-zoom, 1)" } : undefined}
     >
       <div className="text-sm font-semibold">{uiText("No image in this frame")}</div>
       <div className={`text-xs text-center mt-1 ${subText}`}>{uiText("Upload an image or pick one from the library to start editing.")}</div>

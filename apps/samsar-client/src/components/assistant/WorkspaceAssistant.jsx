@@ -3,33 +3,31 @@ import axios from 'axios';
 import AssistantHome from './AssistantHome.jsx';
 import { getHeaders } from '../../utils/web.jsx';
 import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
-import { translateText as uiText } from '../../utils/localization.js';
 
 const api = import.meta.env.VITE_PROCESSOR_API;
-// Audio Studio has no video-session ID. Reuse the same assistant queue/SSE/billing flow
-// with an owner-scoped conversation, without creating a media project.
-export default function WorkspaceAssistant({ context, ownerId }) {
+// Each workspace has its own owner-scoped conversation before a media project exists.
+export default function WorkspaceAssistant({ context, ownerId, workspace = 'audio', loginHref }) {
   const [opened, setOpened] = useState(false);
   const [id, setId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const guard = useAssistantRequestGuard(id);
   useEffect(() => {
     let current = true;
     if (!ownerId || !opened) return;
-    setError('');
-    axios.post(`${api}/assistants/workspace`, { workspace: 'audio' }, { ...getHeaders(), timeout: 15000 }).then(response => {
+    setLoadFailed(false);
+    axios.post(`${api}/assistants/workspace`, { workspace }, { ...getHeaders(), timeout: 15000 }).then(response => {
       if (current) setId(response.data.id);
-    }).catch(() => { if (current) setError(uiText('Unable to load. Please try again.')); });
+    }).catch(() => { if (current) setLoadFailed(true); });
     return () => { current = false; };
-  }, [ownerId, retry, opened]);
+  }, [ownerId, workspace, retry, opened]);
 
   const start = () => {
-    guard.watch({ url: `${api}/assistants/assistant_query_stream?id=${encodeURIComponent(id)}&workspace=audio`,
-      statusUrl: `${api}/assistants/assistant_query_status?id=${encodeURIComponent(id)}&workspace=audio&include_messages=true`,
+    guard.watch({ url: `${api}/assistants/assistant_query_stream?id=${encodeURIComponent(id)}&workspace=${workspace}`,
+      statusUrl: `${api}/assistants/assistant_query_status?id=${encodeURIComponent(id)}&workspace=${workspace}&include_messages=true`,
       headers: getHeaders()?.headers,
       onSnapshot: snapshot => {
         setReady(true);
@@ -45,9 +43,9 @@ export default function WorkspaceAssistant({ context, ownerId }) {
   const submit = async query => {
     if (!id) return;
     const token = guard.beginRequest();
-    setPending(true); setError('');
+    setPending(true); setLoadFailed(false);
     await guard.submit({ url: `${api}/assistants/submit_assistant_query`,
-      payload: { id, query, workspace: 'audio', assistantContext: context,
+      payload: { id, query, workspace, assistantContext: context,
         stream: true, client_request_id: crypto.randomUUID(), assistantSessionVersion: token.serverVersion },
       headers: getHeaders()?.headers,
       onResponse: () => { if (guard.isCurrent(token)) start(); },
@@ -55,13 +53,12 @@ export default function WorkspaceAssistant({ context, ownerId }) {
       onError: () => setPending(false),
     });
   };
-  return <>
-    {error && <div role="alert" className="fixed bottom-20 right-4 z-50 rounded-lg bg-slate-900 p-3 text-sm text-white">
-      {error}{!id && <button type="button" className="ml-2 underline" onClick={() => setRetry(value => value + 1)}>{uiText('Retry')}</button>}
-    </div>}
-    <AssistantHome sessionId={id} workspace="audio" sessionMessages={messages} isAssistantQueryGenerating={pending || (opened && !ready && !error)} onOpen={() => setOpened(true)}
-      deliveryError={guard.error} onRetryDelivery={guard.retry}
-      submitAssistantQuery={submit} onSessionMessagesChange={setMessages} onAssistantQueryGeneratingChange={setPending}
-      onSessionCleared={guard.invalidate} />
-  </>;
+  return <AssistantHome
+    sessionId={id} workspace={workspace} loginHref={loginHref} hasCreateDraft={Boolean(context?.draft?.trim())}
+    sessionMessages={messages} isAssistantQueryGenerating={pending || (opened && !ready && !loadFailed)}
+    onOpen={() => setOpened(true)}
+    deliveryError={loadFailed ? { message: 'Unable to load. Please try again.', retryable: true } : guard.error}
+    onRetryDelivery={loadFailed ? () => setRetry(value => value + 1) : guard.retry}
+    submitAssistantQuery={submit} onSessionMessagesChange={setMessages} onAssistantQueryGeneratingChange={setPending}
+    onSessionCleared={guard.invalidate} />;
 }

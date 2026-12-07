@@ -8,7 +8,7 @@ import { creditGenerationCredits, deductGenerationCredits } from "../GenerationC
 import { getEnhanceMessagePricing } from "../../consts/pricing/ApiPricing.js";
 import { getLanguageStringFromLanguageCode } from "../../consts/LanguageCodes.js";
 import {
-  DEFAULT_INFERENCE_MODEL,
+  getDefaultUserInferenceModel,
   isGeminiInferenceModel,
   isKimiInferenceModel,
   isQwenInferenceModel,
@@ -198,7 +198,7 @@ function summarizeOpenAIError(error) {
 
 async function getInferenceModelForUser(userId) {
   if (!userId) {
-    return DEFAULT_INFERENCE_MODEL;
+    return getDefaultUserInferenceModel();
   }
 
   try {
@@ -206,12 +206,12 @@ async function getInferenceModelForUser(userId) {
     const userData = await User.findById(userId).lean();
 
     if (!userData) {
-      return DEFAULT_INFERENCE_MODEL;
+      return getDefaultUserInferenceModel();
     }
 
     return normalizeInferenceModel(userData.selectedInferenceModel);
   } catch {
-    return DEFAULT_INFERENCE_MODEL;
+    return getDefaultUserInferenceModel();
   }
 }
 

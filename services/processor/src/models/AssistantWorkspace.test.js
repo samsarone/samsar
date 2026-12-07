@@ -25,6 +25,20 @@ test('audio conversations are owner-scoped and concurrent opens reuse one record
   const other = await context.openAssistantWorkspace('other', { workspace: 'audio' });
   assert.notEqual(first.id, other.id);
 });
+test('Create conversations reopen for the same account and stay separate from its audio history', async () => {
+  const { rows, context } = harness();
+  const open = (user, workspace) => context.openAssistantWorkspace(user, { workspace });
+  const [audio, create, sameCreate, other] = await Promise.all([
+    open('owner', 'audio'), open('owner', 'create'), open('owner', 'create'), open('other', 'create'),
+  ]);
+  assert.equal(audio.id, createHash('sha256').update('assistant-workspace:audio:owner').digest('hex').slice(0, 24));
+  assert.equal(create.id, sameCreate.id);
+  assert.equal(new Set([audio.id, create.id, other.id]).size, 3);
+  assert.equal(rows.size, 3);
+  await assert.rejects(context.assertAssistantWorkspaceAccess('owner', { id: audio.id, workspace: 'create' }), { status: 404 });
+  await assert.rejects(context.assertAssistantWorkspaceAccess('other', { id: create.id, workspace: 'create' }), { status: 404 });
+  await assert.rejects(open('', 'create'), { status: 400 });
+});
 test('workspace API rejects arbitrary stores and IDs before touching conversation data', async () => {
   const { rows, context } = harness();
   await assert.rejects(context.openAssistantWorkspace('owner', { workspace: 'video' }), { status: 400 });

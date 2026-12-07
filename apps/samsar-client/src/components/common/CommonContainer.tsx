@@ -8,6 +8,7 @@ export default function CommonContainer(props) {
   useUiLanguage();
   const {
     children,
+    responsiveNavigation = false,
     isVideoPreviewPlaying,
     setIsVideoPreviewPlaying,
     downloadCurrentFrame,
@@ -98,8 +99,9 @@ export default function CommonContainer(props) {
       : 'bg-gradient-to-b from-[#e9edf7] via-[#dfe7f5] to-[#eef3fb]';
 
   return (
-    <div className={`workspace-page h-[100dvh] min-h-[100dvh] overflow-hidden ${shellBg}`}>
+    <div data-help-playing={isVideoPreviewPlaying || undefined} className={`workspace-page h-[100dvh] min-h-[100dvh] overflow-hidden ${shellBg}`}>
       <WorkspaceNavigation
+        responsive={responsiveNavigation}
         resetCurrentSession={resetCurrentSession}
         isVideoPreviewPlaying={isVideoPreviewPlaying}
         setIsVideoPreviewPlaying={setIsVideoPreviewPlaying}

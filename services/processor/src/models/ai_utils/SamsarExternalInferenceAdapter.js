@@ -794,7 +794,7 @@ function hasConfiguredInferenceProvider(provider, model, chatRequest = {}) {
     return hasKimiK3NativeCredential();
   }
   if (provider === DOCKER_INFERENCE_PROVIDER.SAMSAR) {
-    return Boolean(getExternalClient());
+    return !isFalseyEnv(process.env.SAMSAR_EXTERNAL_INFERENCE_ENABLED) && Boolean(getExternalClient());
   }
   return false;
 }

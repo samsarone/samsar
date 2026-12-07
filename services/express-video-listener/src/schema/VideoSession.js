@@ -100,6 +100,7 @@ const layerSchema = new Schema({
   aiVideoGenerationStatus: { type: String, default: "INIT" },
   aiVideoGenerationStartedAt: Date,
   aiVideoGenerationError: String,
+  processVideoGenerationFailed: Boolean,
   lipSyncVideoGenerationStatus: { type: String, default: "INIT" },
   lipSyncVideoGenerationError: String,
   soundEffectVideoGenerationStatus: { type: String, default: "INIT" },

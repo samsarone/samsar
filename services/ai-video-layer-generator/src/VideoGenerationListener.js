@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from './utils/SamsarExternalInferenceAdapter.js';
 import { getVideoTimeline } from './utils/VideoTimeline.js';
 import { randomUUID } from 'node:crypto';
 import { decideNetworkOutageAction } from './utils/NetworkOutagePolicy.js';
@@ -120,7 +121,7 @@ import {
 
 import { generateSoundEffectSyncedMMVideo, listenToPendingSoundEffectSyncedMMVideoRequest } from './sound_effect/SoundEffectSyncedMMVideoListener.js';
 import { uploadVideoToBucket, uploadFrameLayerImageToCDN, normalizeProviderMediaUrl } from './AWS.js';
-import { normalizeSelectedVideoGenerationMediaPayload } from './utils/VideoGenerationMediaPayload.js';
+import { isNativeGmiSeedanceSoundEffect, normalizeSelectedVideoGenerationMediaPayload } from './utils/VideoGenerationMediaPayload.js';
 
 import { generatePixVerseVideoLayer, listenToPendingPixVerseRequests } from './base/PixVerseI2VListener.js';
 
@@ -258,6 +259,7 @@ const MAX_BASE_PROVIDER_PENDING_MS = Math.max(
   5 * 60 * 1000,
   Number(process.env.AI_VIDEO_MAX_BASE_PROVIDER_PENDING_MS) || 30 * 60 * 1000
 );
+const GMICLOUD_SEEDANCE_2_5_PENDING_MS = 50 * 60 * 1000;
 const FAL_PROVIDER_TERMINAL_GRACE_MS = 60 * 1000;
 const RUNWAY_PENDING_POLL_INTERVAL_MS = 15 * 1000;
 const ALIBABA_HAPPY_HORSE_PENDING_POLL_INTERVAL_MS = 15 * 1000;
@@ -317,6 +319,9 @@ function resolveAIVideoRequestType(model, payload = {}) {
 
   if (LIPSYNC_MODELS.includes(normalizedModel) || generationType === 'lip_sync') {
     return 'lip_sync';
+  }
+  if (generationType === 'sound_effect' && isGmiSeedance25(payload)) {
+    return 'image_to_video';
   }
   if (
     generationType === 'sound_effect' ||
@@ -971,7 +976,8 @@ export function shouldRetryBaseGeneration({
   if (isGmiCloudVideoRequest({ ...generation, ...payload }) && (
     generation.submissionOutcomeUnknown || payload.submissionOutcomeUnknown ||
     generation.transientProviderErrorExhausted || payload.transientProviderErrorExhausted ||
-    generation.providerPollingTimedOut || payload.providerPollingTimedOut ||
+    ((generation.providerPollingTimedOut || payload.providerPollingTimedOut) &&
+      !isTimedOutSeedanceAttempt(generation)) ||
     generation.providerPollingFailed || payload.providerPollingFailed
   )) {
     return false;
@@ -1300,8 +1306,8 @@ export async function getInferenceSettingsForSession(
     }
   }
 
-  const sourceModel = requestedModel || sessionModel || userData?.selectedInferenceModel;
-  const model = normalizeInferenceModel(sourceModel);
+  const sourceModel = requestedModel || sessionModel || userData?.selectedInferenceModel || getAvailableDefaultInferenceModel();
+  const model = sourceModel ? normalizeInferenceModel(sourceModel) : '';
   const effort = supportsInferenceEffort(model)
     ? getGPT56SolReasoningEffort(
       sourceModel,
@@ -1536,20 +1542,89 @@ function shouldFailRequestAfterTransientProviderError(
     return true;
   }
 
+  // Seedance status reads have a dedicated deadline transition. Delivery of a
+  // completed render is bounded by its own error count, independent of render age.
+  if ((phase === 'poll' || phase === 'output') && isGmiSeedance25(request)) return false;
+
   if (request?.status !== 'PENDING' || LIPSYNC_MODELS.includes(request?.model)) {
     return false;
   }
 
-  const submittedAt = request.requestSubmitAt || request.createdAt;
-  if (!submittedAt) {
-    return false;
-  }
+  return hasBaseProviderDeadlineExpired(request);
+}
 
-  const submittedAtMs = new Date(submittedAt).getTime();
-  return Number.isFinite(submittedAtMs) && Date.now() - submittedAtMs > getBaseProviderPendingTimeoutMs(request);
+function hasBaseProviderDeadlineExpired(request) {
+  const submittedAt = request.requestSubmitAt || request.createdAt;
+  return Boolean(submittedAt) && Date.now() - new Date(submittedAt).getTime() > getBaseProviderPendingTimeoutMs(request);
+}
+
+function isGmiSeedance25(request) {
+  if (request.model !== 'SEEDANCE2.5I2V') return false;
+  const provider = resolveSubmittedVideoAdapter(request) || normalizeVideoAdapter(request.dockerVideoProviderOverride) ||
+    resolveDockerVideoProviderForPayload(request.model, request);
+  const type = normalizeString(request.generationType || request.layerAiVideoType).toLowerCase();
+  if (type === 'sound_effect') return isNativeGmiSeedanceSoundEffect(request, provider);
+  return provider === DOCKER_VIDEO_PROVIDER.GMICLOUD && type !== 'lip_sync' && type !== 'text_to_sound_effect';
+}
+
+function isFailedSeedanceBaseAttempt(request) {
+  return request.status === 'FAILED' && isGmiSeedance25(request) && Boolean(
+    request.generationId || (request.providerFailureDefinitive && request.lastProviderFailureDetail?.code === 'gmicloud_submit_rejected')
+  );
+}
+
+function baseStageRequest(request) {
+  if (!isNativeGmiSeedanceSoundEffect(request, resolveSubmittedVideoAdapter(request))) return request;
+  const fields = typeof request.toObject === 'function' ? request.toObject() : request;
+  return { ...fields, generationType: 'generate' };
+}
+
+function isTimedOutSeedanceAttempt(request) {
+  return isGmiSeedance25(request) && Boolean(request.generationId) &&
+    request.timedOutProviderAttempts?.at(-1)?.generationId === request.generationId;
+}
+
+function currentSeedanceAttempt(request) {
+  return {
+    _id: request._id, status: request.status, generationId: request.generationId ?? null,
+    ...(!request.generationId ? { providerSubmissionAttemptId: request.providerSubmissionAttemptId ?? null } : {}),
+    requestOwner: request.requestOwner ?? null,
+    ...(request.requestOwner ? { requestLeaseExpiresAt: { $gt: new Date() } } : {}),
+    videoBillingSavedResult: null,
+  };
+}
+
+function timedOutSeedanceUpdate(request, message, detail = null) {
+  return {
+    $set: {
+      status: 'FAILED', providerPollingTimedOut: true,
+      providerFailureDefinitive: false, submissionOutcomeUnknown: false,
+      lastProviderFailureMessage: message, lastProviderFailureDetail: detail,
+      nextAttemptAfter: null, expireAt: null,
+    },
+    $push: { timedOutProviderAttempts: {
+      generationId: request.generationId, requestSubmitAt: request.requestSubmitAt || request.createdAt,
+      timedOutAt: new Date(Date.now()),
+    } },
+  };
+}
+
+function recordPollError(request, update) {
+  if (!isGmiSeedance25(request) || !request.generationId) {
+    return AIVideoLayerGeneration.findByIdAndUpdate(request._id, update);
+  }
+  // The polling claim is released before its error is handled. A different
+  // owner may already be finishing the request or preparing its replacement.
+  return AIVideoLayerGeneration.updateOne({
+    _id: request._id, status: request.status, generationId: request.generationId,
+    rowLocked: false, requestOwner: null,
+  }, update);
 }
 
 export function getBaseProviderPendingTimeoutMs(request = {}) {
+  if (isGmiSeedance25(request)) {
+    return Math.max(MAX_BASE_PROVIDER_PENDING_MS, GMICLOUD_SEEDANCE_2_5_PENDING_MS);
+  }
   // Fal may publish its own terminal timeout just after our polling deadline.
   // Keep reading the original accepted request briefly so its actual failure
   // reaches bounded generation recovery. This deadline never slides forward.
@@ -1559,15 +1634,28 @@ export function getBaseProviderPendingTimeoutMs(request = {}) {
 
 async function deferTransientProviderError(request, error, phase) {
   recordProviderNetworkFailure(error);
+  if (phase === 'poll' && isGmiSeedance25(request) && request.generationId &&
+      hasBaseProviderDeadlineExpired(request)) {
+    // A temporary status error at the deadline retires this accepted attempt.
+    // A completed output checkpoint or a newer owner wins the guarded write.
+    await AIVideoLayerGeneration.updateOne({
+      ...currentSeedanceAttempt({ ...request, requestOwner: null }), rowLocked: false,
+    }, timedOutSeedanceUpdate(request,
+      `GMICloud Seedance 2.5 status was unavailable at the polling deadline: ${error.message}`,
+      getErrorLogPayload(error)));
+    return;
+  }
   const update = buildTransientProviderErrorUpdate(request, error, phase);
-  await AIVideoLayerGeneration.findByIdAndUpdate(request._id, {
+  const mutation = {
     $set: update.set,
     $inc: update.inc,
     ...((phase === 'submit' && isSafeProviderSubmissionRetry(error)) ||
       (phase === 'prepare' && error?.providerRequestSent === false) ? {
       $unset: { providerSubmissionStartedAt: '', providerSubmissionAttemptId: '' },
     } : {}),
-  });
+  };
+  if (phase === 'poll' || phase === 'output') await recordPollError(request, mutation);
+  else await AIVideoLayerGeneration.findByIdAndUpdate(request._id, mutation);
 }
 
 export function getPendingPollIntervalMs(model, payload = {}) {
@@ -1612,7 +1700,11 @@ async function scheduleNextPendingProviderPoll(payload) {
     update.nextAttemptAfter = new Date(Date.now() + pollIntervalMs + Math.floor(Math.random() * PROVIDER_POLL_JITTER_MS));
   }
 
-  await AIVideoLayerGeneration.findByIdAndUpdate(payload._id, { $set: update });
+  if (isGmiSeedance25(payload)) {
+    await AIVideoLayerGeneration.updateOne(currentSeedanceAttempt(payload), { $set: update });
+  } else {
+    await AIVideoLayerGeneration.findByIdAndUpdate(payload._id, { $set: update });
+  }
 }
 
 async function markCustomAiVideoStageSuccess(sessionId) {
@@ -1907,6 +1999,10 @@ export async function recoverExpiredProviderRequestLeases() {
     infrastructureFailureFinalized: { $ne: true } }).exec();
   for (const row of expired) {
     const update = buildExpiredProviderLeaseRecovery(row, now);
+    if (update && isFailedSeedanceBaseAttempt(typeof row.toObject === 'function' ? row.toObject() : row)) {
+      // A checkpointed rejection remains definitive even without an upstream ID.
+      update.$set = { status: 'FAILED', rowLocked: false, requestOwner: null, requestLeaseExpiresAt: null, expireAt: null };
+    }
     if (update) await AIVideoLayerGeneration.updateOne({ _id: row._id,
       requestOwner: row.requestOwner, requestLeaseExpiresAt: row.requestLeaseExpiresAt }, update);
   }
@@ -1916,7 +2012,10 @@ export async function withProviderRequestClaim(request, operation) {
   const owner = `${PROVIDER_REQUEST_OWNER}:${randomUUID()}`;
   const claim = await AIVideoLayerGeneration.findOneAndUpdate({ _id: request._id,
     status: request.status, rowLocked: false, infrastructureFailureFinalized: { $ne: true },
-    ...(request.status === 'PENDING' ? { generationId: request.generationId ?? null } : {}),
+    ...(request.status === 'PENDING' || (request.status === 'FAILED' && isGmiSeedance25(request))
+      ? { generationId: request.generationId ?? null } : {}),
+    ...(isFailedSeedanceBaseAttempt(request) && !request.generationId
+      ? { providerSubmissionAttemptId: request.providerSubmissionAttemptId ?? null } : {}),
   }, {
     $set: { rowLocked: true, requestOwner: owner, requestLeaseExpiresAt: new Date(Date.now() + PROVIDER_REQUEST_LEASE_MS) },
   }, { new: true });
@@ -1953,7 +2052,7 @@ async function isProviderSessionActive(payload) {
       readSessionControl(session, 'expressGenerationCancelled') || session.expressGenerationFailed) return false;
   if (payload.isExpressGeneration && session.expressGenerationPending === false) return false;
   const layer = session.layers?.find(item => String(item._id) === String(payload.layerId));
-  return Boolean(layer) && !isUsableCompletedRequestLayer(payload, layer);
+  return Boolean(layer) && !isUsableCompletedRequestLayer(baseStageRequest(payload), layer);
 }
 
 function readSessionControl(session, key) { return session?.get?.(key) ?? session?.[key]; }
@@ -1992,8 +2091,14 @@ export async function generatePendingAiVideoLayerRequests() {
         // Poll to check if done or failed
         await withProviderRequestClaim(request, claimed => pollForAIVideoCompletion(claimed));
       } else if (request.status === 'FAILED') {
-        // Finalize the failure
-        await processVideoGenerationFailed(request);
+        if (isFailedSeedanceBaseAttempt(request) && !getInfrastructureFailureCode(request)) {
+          await withProviderRequestClaim(request, async claimed => {
+            const payload = claimed.toObject();
+            if (await isProviderSessionActive(payload)) await processBaseGenerationFailed(payload);
+          });
+        } else {
+          await processVideoGenerationFailed(request);
+        }
       }
     } catch (e) {
       if (isQueueDatabaseFailure(e)) {
@@ -2006,7 +2111,7 @@ export async function generatePendingAiVideoLayerRequests() {
         if (request.status === 'PENDING' && isTransientProviderError(e)) {
           await deferTransientProviderError(request, e, 'output');
         } else {
-          await AIVideoLayerGeneration.findByIdAndUpdate(request._id, { $set: {
+          await recordPollError(request, { $set: {
             rowLocked: false, nextAttemptAfter: new Date(Date.now() + 15000),
             videoBillingError: e.message, expireAt: null } });
         }
@@ -2016,7 +2121,7 @@ export async function generatePendingAiVideoLayerRequests() {
         ...(e?.body || e?.response?.data || e?.data), status: getProviderErrorStatus(e),
       } });
       if (resultCode === 'PROVIDER_MEDIA_DOWNLOAD_FAILED') {
-        await AIVideoLayerGeneration.findByIdAndUpdate(request._id, { $set: {
+        await recordPollError(request, { $set: {
           status: 'FAILED', rowLocked: false, retryOnFail: false,
           infrastructureFailure: true, infrastructureFailureCode: resultCode,
           lastProviderFailureMessage: e.message, nextAttemptAfter: null, expireAt: null,
@@ -2027,7 +2132,7 @@ export async function generatePendingAiVideoLayerRequests() {
       if (request.status === 'PENDING' && executionRejection) {
         // Keep the original retry policy so the normal failure handler can
         // choose an alternate image or regenerate the prompt within its cap.
-        await AIVideoLayerGeneration.findByIdAndUpdate(request._id, { $set: {
+        await recordPollError(request, { $set: {
           status: 'FAILED', rowLocked: false, nextAttemptAfter: null, expireAt: null,
           providerFailureDefinitive: true, submissionOutcomeUnknown: false,
           infrastructureFailure: false, infrastructureFailureCode: null,
@@ -2046,7 +2151,7 @@ export async function generatePendingAiVideoLayerRequests() {
         // accepted execution failed. Retain its ID and prevent replacement jobs.
         const detail = completedProviderResultFailure(e);
         const operation = e.providerOperation === 'result' ? 'result retrieval' : 'status check';
-        await AIVideoLayerGeneration.findByIdAndUpdate(request._id, { $set: {
+        await recordPollError(request, { $set: {
           status: 'FAILED', rowLocked: false, nextAttemptAfter: null, expireAt: null,
           retryOnFail: false, dockerAdapterFailoverDisabled: true,
           providerFailureDefinitive: false, submissionOutcomeUnknown: false,
@@ -2065,7 +2170,7 @@ export async function generatePendingAiVideoLayerRequests() {
       ) {
         continue;
       }
-      await AIVideoLayerGeneration.findByIdAndUpdate(request._id, {
+      await recordPollError(request, {
         status: 'FAILED',
         rowLocked: false,
         providerFailureDefinitive: false,
@@ -2165,7 +2270,7 @@ export async function generatePendingAiVideoLayerRequests() {
         e?.code === 'gmicloud_submit_rejected' &&
         getProviderErrorStatus(e) === 400
       ) {
-        await AIVideoLayerGeneration.findByIdAndUpdate(request._id, {
+        const rejection = {
           status: 'FAILED',
           rowLocked: false,
           retryOnFail: canRetryRejectedGmiCloudSubmission(e, request),
@@ -2175,7 +2280,15 @@ export async function generatePendingAiVideoLayerRequests() {
           submissionOutcomeUnknown: false,
           lastProviderFailureMessage: e.message,
           lastProviderFailureDetail: getErrorLogPayload(e),
-        });
+        };
+        if (isGmiSeedance25(request) && request.providerSubmissionAttemptId) {
+          await AIVideoLayerGeneration.updateOne({
+            _id: request._id, status: 'INIT', generationId: null,
+            providerSubmissionAttemptId: request.providerSubmissionAttemptId,
+          }, { $set: rejection });
+        } else {
+          await AIVideoLayerGeneration.findByIdAndUpdate(request._id, rejection);
+        }
         continue;
       }
       const status = getProviderErrorStatus(e);
@@ -2405,6 +2518,10 @@ async function generateAIVideoLayer(payload) {
     providerSubmissionStartedAt: null, requestLeaseExpiresAt: { $gt: new Date() },
   }, { $set: { providerSubmissionStartedAt: new Date(), providerSubmissionAttemptId: randomUUID() } }, { new: true });
   if (!attempt) return;
+  if (isGmiSeedance25(payload)) {
+    queuedRequest.submittedAdapter = submissionAdapter;
+    queuedRequest.providerSubmissionAttemptId = attempt.providerSubmissionAttemptId;
+  }
   queuedRequest.providerSubmissionStartedAt = attempt.providerSubmissionStartedAt || new Date();
 
   let generationId;
@@ -2668,6 +2785,42 @@ export async function pollForAIVideoCompletion(reqPayload) {
   providerNetworkCircuit.recordSuccess();
 
   const { remoteUrl, responseStatus, responseBlob } = responseData;
+
+  if (isGmiSeedance25(payload)) {
+    const pollingTimedOut = responseStatus === 'PENDING' && hasBaseProviderDeadlineExpired(payload);
+    if (responseStatus === 'COMPLETED') {
+      // Reserve this result before any financial or delivery side effect. An old
+      // owner returning after a replacement cannot overwrite the new attempt.
+      const saved = { remoteUrl, videoBillingReceipt: responseData.videoBillingReceipt };
+      const accepted = await AIVideoLayerGeneration.findOneAndUpdate(currentSeedanceAttempt(payload), {
+        $set: { videoBillingSavedResult: saved, videoBillingPending: true, expireAt: null },
+      });
+      if (!accepted) return;
+    } else if (pollingTimedOut || responseStatus === 'FAILED') {
+      const infrastructureCode = pollingTimedOut ? null : getProviderResultInfrastructureCode(responseData);
+      const failureUpdate = pollingTimedOut ? timedOutSeedanceUpdate(payload,
+        'GMICloud Seedance 2.5 video remained pending beyond the allowed polling time.') : {
+        $set: {
+          status: 'FAILED', providerPollingTimedOut: false,
+          providerFailureDefinitive: true, submissionOutcomeUnknown: false,
+          lastProviderFailureMessage: responseData.providerFailureMessage,
+          lastProviderFailureDetail: responseData.providerStatus || null,
+          ...(infrastructureCode ? { infrastructureFailure: true, infrastructureFailureCode: infrastructureCode } : {}),
+          nextAttemptAfter: null, expireAt: null,
+        },
+      };
+      const failed = await AIVideoLayerGeneration.findOneAndUpdate(
+        currentSeedanceAttempt(payload), failureUpdate, { new: true });
+      if (failed && await isProviderSessionActive(payload)) {
+        if (infrastructureCode) await processVideoGenerationFailed(failed.toObject());
+        else await processBaseGenerationFailed(failed.toObject());
+      }
+      return;
+    } else if (responseStatus === 'PENDING') {
+      await scheduleNextPendingProviderPoll(payload);
+      return;
+    }
+  }
 
   if (responseStatus === 'COMPLETED') {
     if (model === 'CUSTOM_IMAGE_TO_VIDEO' || isSamsarExternalVideoRequest(payload)) {
@@ -3955,8 +4108,9 @@ export async function processVideoGenerationFailed(payload) {
 }
 
 export async function processProviderInfrastructureFailure(payload, session, layer, code) {
+  const stageRequest = baseStageRequest(payload);
   if (readSessionControl(session, 'expressGenerationPaused') || readSessionControl(session, 'expressGenerationCancelled') ||
-      isUsableCompletedRequestLayer(payload, layer)) return;
+      isUsableCompletedRequestLayer(stageRequest, layer)) return;
   const message = getProviderFailureMessage(payload, `Provider infrastructure failure: ${code}`);
   const finalizeQueue = () => AIVideoLayerGeneration.findByIdAndUpdate(payload._id, { $set: {
     status: 'FAILED', retryOnFail: false, rowLocked: false, nextAttemptAfter: null,
@@ -3976,7 +4130,7 @@ export async function processProviderInfrastructureFailure(payload, session, lay
     return;
   }
   if (session.expressGenerationFailed || (payload.isExpressGeneration && session.expressGenerationPending === false)) return;
-  const marker = buildProviderInfrastructureFailure(payload, code, message);
+  const marker = buildProviderInfrastructureFailure(stageRequest, code, message);
   const isLip = marker.stage === 'lip_sync_generation';
   const isSound = marker.stage === 'sound_effect_generation';
   const statusField = isLip ? 'lipSyncVideoGenerationStatus' : isSound ? 'soundEffectVideoGenerationStatus' : 'aiVideoGenerationStatus';
@@ -4122,6 +4276,10 @@ async function processBaseGenerationFailed(payload) {
     return;
   }
 
+  const seedanceAttempt = isFailedSeedanceBaseAttempt(payload);
+  if (seedanceAttempt && (genDoc.status !== 'FAILED' || genDoc.generationId !== payload.generationId ||
+      genDoc.providerSubmissionAttemptId !== payload.providerSubmissionAttemptId ||
+      genDoc.requestOwner !== payload.requestOwner || genDoc.videoBillingSavedResult)) return;
   if (await requeueNextDockerVideoAdapterAfterDefinitiveFailure(payload, genDoc)) {
     return;
   }
@@ -4233,9 +4391,7 @@ async function processBaseGenerationFailed(payload) {
       retryUpdate.aiVideoRetryFilterPassSrc = chosen.src;
       retryUpdate.startImageDescription = chosen.description || '';
     } else {
-      // A definitively failed provider attempt may retry the same prepared
-      // start image. Each retry has a distinct attempt id and deterministic
-      // backoff, so it is not a duplicate submission of an unknown outcome.
+      // Reuse the prepared start image when there is no ranked alternate.
       retryPromptCandidate = {
         description: getRetryStartImageDescription(null, currentLayer) ||
           firstNonEmptyString(
@@ -4299,13 +4455,7 @@ async function processBaseGenerationFailed(payload) {
         "layers.$.aiVideoRetryFilterPassSrc": selectedFilterPass?.pass?.src ?? null,
         "layers.$.aiVideoRetryStartImageDescription": retryPromptCandidate?.description || '',
       };
-      await VideoSession.updateOne(
-        { _id: sessionId, "layers._id": layerId },
-        { $set: layerRetryMetadata },
-      );
-
-      // Re-queue the image and its regenerated prompt atomically.
-      await AIVideoLayerGeneration.findByIdAndUpdate(_id, {
+      const requeue = {
         $set: {
           ...retryUpdate,
           prompt: newPrompt,
@@ -4317,8 +4467,24 @@ async function processBaseGenerationFailed(payload) {
           lastTransientProviderErrorMessage: '',
           transientProviderErrorPhase: '',
         },
-      });
-
+      };
+      if (seedanceAttempt) {
+        if (!await isProviderSessionActive(payload)) return;
+        Object.assign(requeue.$set, {
+          dockerVideoProvider: DOCKER_VIDEO_PROVIDER.GMICLOUD,
+          requestSubmitAt: null, lastProviderPendingPollAt: null,
+          providerPollingTimedOut: false, providerPollingFailed: false,
+          providerFailureDefinitive: false, transientProviderErrorCount: 0,
+          transientProviderErrorExhausted: false, videoBillingNativeReceipt: null,
+        });
+        const queued = await AIVideoLayerGeneration.findOneAndUpdate(currentSeedanceAttempt(payload), requeue);
+        if (!queued) return;
+      }
+      await VideoSession.updateOne(
+        { _id: sessionId, "layers._id": layerId },
+        { $set: layerRetryMetadata },
+      );
+      if (!seedanceAttempt) await AIVideoLayerGeneration.findByIdAndUpdate(_id, requeue);
       return;
     }
   }
@@ -4326,22 +4492,38 @@ async function processBaseGenerationFailed(payload) {
   // ---------------------------
   // HARD-FAIL PATH (tries exceeded) OR retry not allowed
   // ---------------------------
+  const providerFailureMessage = firstNonEmptyString(
+    payload.lastProviderFailureMessage,
+    genDoc.lastProviderFailureMessage,
+  );
+  const submitTries = genDoc.transientProviderErrorPhase === 'submit'
+    ? Math.max(0, Number(genDoc.transientProviderErrorCount || 0) - 1)
+    : 0;
+  const failureMessage = buildBaseGenerationFailureMessage({
+    tries: Math.max(tries, submitTries),
+    providerFailureMessage,
+    retryPreparationFailureMessage,
+  });
+
+  const layerUpdate = buildBaseGenerationTerminalFailureUpdate(currentLayer, failureMessage);
+
+  if (seedanceAttempt) {
+    // If the layer write fails, the checkpointed FAILED row can finalize on
+    // the next tick without another submission or a session-wide failure.
+    const filter = currentSeedanceAttempt(payload);
+    const owned = await AIVideoLayerGeneration.findOneAndUpdate(filter, { $set: { retryOnFail: false } });
+    if (!owned) return;
+    const result = await VideoSession.updateOne({
+      _id: sessionId, 'layers._id': layerId,
+      expressGenerationPaused: { $ne: true }, expressGenerationCancelled: { $ne: true },
+      expressGenerationFailed: { $ne: true },
+      layers: { $elemMatch: { _id: layerId, aiVideoGenerationStatus: { $ne: 'COMPLETED' } } },
+    }, { $set: layerUpdate });
+    if (result?.matchedCount === 0) return;
+    await AIVideoLayerGeneration.deleteOne(currentSeedanceAttempt(payload));
+    return;
+  }
   try {
-    const providerFailureMessage = firstNonEmptyString(
-      payload.lastProviderFailureMessage,
-      genDoc.lastProviderFailureMessage,
-    );
-    const submitTries = genDoc.transientProviderErrorPhase === 'submit'
-      ? Math.max(0, Number(genDoc.transientProviderErrorCount || 0) - 1)
-      : 0;
-    const failureMessage = buildBaseGenerationFailureMessage({
-      tries: Math.max(tries, submitTries),
-      providerFailureMessage,
-      retryPreparationFailureMessage,
-    });
-
-    const layerUpdate = buildBaseGenerationTerminalFailureUpdate(currentLayer, failureMessage);
-
     await VideoSession.updateOne(
       { _id: sessionId, "layers._id": layerId },
       { $set: layerUpdate }

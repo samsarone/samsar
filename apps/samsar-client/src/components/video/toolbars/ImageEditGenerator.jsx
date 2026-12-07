@@ -67,7 +67,7 @@ export default function ImageEditGenerator(props) {
     ? `${inputShell} inline-flex min-h-[44px] w-full rounded-xl px-3 py-2.5 text-sm bg-transparent`
     : `${inputShell} inline-flex w-[75%] rounded-md px-3 py-2 bg-transparent`;
   const buttonExtraClass = isImageStudio
-    ? "min-h-[46px] min-w-[160px] text-sm"
+    ? "min-h-9 w-full text-sm"
     : isSidebarExpanded
     ? "min-w-[168px] text-sm"
     : isSidebarCollapsed

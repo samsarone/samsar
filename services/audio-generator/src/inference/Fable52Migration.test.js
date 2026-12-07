@@ -4,6 +4,12 @@ import {
   normalizeReasoningModel, getClaudeProviderModel, getClaudeOpenRouterModel,
 } from './ReasoningModels.js';
 import { toAnthropicMessages, createAnthropicChatCompletion } from './AnthropicChatAdapter.js';
+import {
+  getAvailableDefaultInferenceModel,
+  getOpenRouterModelForInferenceRequest,
+  getRequiredDefaultInferenceModel,
+  resolveConfiguredInferenceProvider,
+} from './SamsarExternalInferenceAdapter.js';
 import { normalizeInferenceModel } from './InferenceModels.js';
 
 for (const effort of ['high', 'xhigh']) {
@@ -75,4 +81,34 @@ test('Fable 5.2 preserves signed thinking and tool blocks without mutating conve
   const original = structuredClone(request);
   assert.deepEqual(toAnthropicMessages(request).messages[1].content, blocks);
   assert.deepEqual(request, original);
+});
+
+test('omitting the model uses Fable for the native Claude request', () => {
+  assert.equal(normalizeInferenceModel(), 'claude-fable-5.2');
+  assert.equal(toAnthropicMessages({ messages: [] }).model, 'claude-fable-5-2');
+});
+
+test('standalone defaults require an enabled provider and preserve explicit model choices', (t) => {
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = {
+    SAMSAR_DEPLOYMENT_EDITION: 'standalone',
+    SAMSAR_API_KEY: 'fixture',
+    SAMSAR_EXTERNAL_INFERENCE_ENABLED: 'false',
+    OPENAI_API_KEY: 'fixture',
+  };
+
+  assert.equal(getAvailableDefaultInferenceModel(), 'gpt-6.2-astra');
+  assert.equal(resolveConfiguredInferenceProvider('claude-fable-5.2'), '');
+  assert.equal(resolveConfiguredInferenceProvider('gpt-6.2-astra'), 'openai');
+  assert.equal(getRequiredDefaultInferenceModel(), 'gpt-6.2-astra');
+  delete process.env.OPENAI_API_KEY;
+  assert.equal(getAvailableDefaultInferenceModel(), '');
+  assert.throws(getRequiredDefaultInferenceModel, { code: 'NO_INFERENCE_MODEL_CONFIGURED' });
+  assert.equal(getOpenRouterModelForInferenceRequest({ model: 'gpt-6.1-sol' }, {}), 'openai/gpt-6.1-sol');
+
+  process.env.SAMSAR_EXTERNAL_INFERENCE_ENABLED = 'true';
+  assert.equal(getAvailableDefaultInferenceModel(), 'claude-fable-5.2');
+  delete process.env.SAMSAR_API_KEY;
+  assert.equal(getAvailableDefaultInferenceModel(), '');
 });

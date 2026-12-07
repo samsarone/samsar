@@ -3,12 +3,13 @@ import test from 'node:test';
 import {
   resolveGenerationModelDefaults,
   resolveCreateDefaults,
+  resolveDefaultTextModel,
   resolvePreferredGenerationModelOption,
 } from './generationDefaults.mjs';
 
 test('Create preferences are independent, normalized and fall back for older accounts', () => {
   assert.deepEqual(resolveCreateDefaults(), {
-    inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4',
+    inferenceModel: 'claude-fable-5.2', imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYHORSEI2V',
     inferenceEffort: 'high', duration: 60, aspectRatio: '16:9', enableSubtitles: false,
   });
   const user = { selectedInferenceModel: 'gpt-6.1-sol-xhigh', agentImageModel: 'SEEDREAM', createDefaults: {
@@ -23,10 +24,10 @@ test('Create preferences are independent, normalized and fall back for older acc
   assert.equal(resolveCreateDefaults({ createDefaults: { duration: 30 } }).duration, 30);
 });
 
-test('new users get Claude Opus 5.5, GPT Image 2.6 and Kling 4', () => {
+test('new users get Claude Fable 5.2, GPT Image 2.6 and Happy Horse 1.1', () => {
   assert.deepEqual(resolveGenerationModelDefaults(), {
-    inferenceModel: 'claude-opus-5.5', assistantModel: 'claude-opus-5.5',
-    imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4',
+    inferenceModel: 'claude-fable-5.2', assistantModel: 'claude-fable-5.2',
+    imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYHORSEI2V',
   });
 });
 
@@ -38,6 +39,15 @@ test('saved model choices and reasoning effort remain explicit', () => {
     inferenceModel: 'gpt-6.2-astra', assistantModel: 'claude-fable-5.2-xhigh',
     imageModel: 'SEEDREAM', videoModel: 'RUNWAYML',
   });
+});
+
+test('standalone defaults prefer configured Fable and otherwise use an available model', () => {
+  const available = ['gemini-4-carbon', 'claude-fable-5.2'];
+  assert.equal(resolveDefaultTextModel(available), 'claude-fable-5.2');
+  const fallback = resolveDefaultTextModel(['gemini-4-neon']);
+  assert.equal(resolveGenerationModelDefaults({}, fallback).assistantModel, 'gemini-4-neon');
+  assert.equal(resolveCreateDefaults({}, fallback).inferenceModel, 'gemini-4-neon');
+  assert.equal(resolveCreateDefaults({ createDefaults: { inferenceModel: 'claude-opus-5.5' } }, fallback).inferenceModel, 'claude-opus-5.5');
 });
 
 test('current image request names and saved Kling aliases use canonical routing keys', () => {

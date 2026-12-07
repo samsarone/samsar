@@ -52,6 +52,11 @@ export const UserProvider = ({ children }) => {
 
   const getUser = () => user;
 
+  const applySavedCreateDefaults = useCallback((userId, createDefaults) => {
+    setUserState((profile) => profile?._id === userId
+      ? { ...profile, createDefaults, hasSavedCreateDefaults: true } : profile);
+  }, []);
+
   const resetUser = useCallback(() => {
     authRequestSequence.current += 1;
     setUserState(null);
@@ -116,6 +121,7 @@ export const UserProvider = ({ children }) => {
         getUserAPI,
         resetUser,
         setUser,
+        applySavedCreateDefaults,
         userFetching,
         userInitiated,
         userLoadFailed,

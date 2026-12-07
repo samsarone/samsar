@@ -39,6 +39,7 @@ import {
 } from './Newsletter.js';
 import {
   DEFAULT_USER_INFERENCE_MODEL,
+  getDefaultUserInferenceModel,
   GPT_56_SOL_XHIGH_INFERENCE_MODEL,
   normalizeInferenceModel,
   normalizeSupportedInferenceModel,
@@ -71,7 +72,7 @@ function normalizeBackingTrackModel(value) {
 }
 
 export function normalizeAssistantModel(value) {
-  return normalizeSupportedInferenceModel(value) || DEFAULT_TEXT_MODEL;
+  return normalizeSupportedInferenceModel(value) || getDefaultUserInferenceModel();
 }
 
 function getLegacyInferenceEffortFromModel(model) {
@@ -87,7 +88,7 @@ function getLegacyInferenceEffortFromModel(model) {
 }
 
 function normalizeUserInferencePreference(model, effort) {
-  const normalizedModel = normalizeSupportedInferenceModel(model) || DEFAULT_TEXT_MODEL;
+  const normalizedModel = normalizeSupportedInferenceModel(model) || getDefaultUserInferenceModel();
   const isLegacyXHighModel = normalizedModel.endsWith('-xhigh');
   const explicitEffort = normalizeInferenceReasoningEffort(effort);
   const legacyModelEffort = getLegacyInferenceEffortFromModel(model);
@@ -264,6 +265,7 @@ export function formatUserClientProfile(user, extras = {}) {
   return {
     ...profile,
     createDefaults: resolveCreateDefaults(user),
+    hasSavedCreateDefaults: Boolean(user.createDefaults),
     ...extras,
   };
 }

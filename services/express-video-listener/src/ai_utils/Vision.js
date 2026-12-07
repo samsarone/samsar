@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel, getRequiredDefaultInferenceModel } from './SamsarExternalInferenceAdapter.js';
 import { getDBConnectionString } from "../DBString.js";
 
 import  VideoSession from "../schema/VideoSession.js";
@@ -10,7 +11,6 @@ import path from "path";
 
 import { normalizeProviderMediaUrl } from '../ai_video/utils/AWS.js';
 import {
-  getDefaultInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -234,7 +234,7 @@ export async function addVisionDescriptionsForImages(sessionId) {
 }
 
 
-export async function getDescriptionForImage(activeImageRemoteLink, userInferenceModel = getDefaultInferenceModel(), auditContext = {}) {
+export async function getDescriptionForImage(activeImageRemoteLink, userInferenceModel = getAvailableDefaultInferenceModel(), auditContext = {}) {
   const userPrompt = `Describe the images and the actors in the image.
   Describe their position relative to the camera.
   Describe the scene and the objects in the scene include the cinematography and the lighting.
@@ -256,7 +256,7 @@ export async function getDescriptionForImage(activeImageRemoteLink, userInferenc
       },
     ];
 
-  const model = normalizeInferenceModel(userInferenceModel || getDefaultInferenceModel());
+  const model = normalizeInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
   const inferencePayload = {
     model,
     messages,

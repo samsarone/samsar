@@ -1,13 +1,14 @@
 import { selectPreviewPreloadSegments } from '../../utils/sessionLoadingPolicy.mjs';
 import { getVidgeniePreviewFrameStyle } from './vidgenieLayout.js';
+import { isWalletShortfall } from '../guidedHelp/creditEvents.js';
 import { SkeletonBlock, SkeletonStatus } from '../common/LoadingSkeleton.jsx';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import { getStudioMediaIdentity } from '../video/util/studioMediaIdentity.mjs';
 import { useStablePreviewMedia } from './useStablePreviewMedia.js';
 // ProgressIndicator.jsx
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FaPause, FaPlay, FaSpinner, FaStepForward, FaVolumeMute, FaVolumeUp } from 'react-icons/fa';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { FaChevronDown, FaPause, FaPlay, FaSpinner, FaStepForward, FaVolumeMute, FaVolumeUp } from 'react-icons/fa';
 import './mobileStyles.css';
 import { useColorMode } from '../../contexts/ColorMode.jsx';
 import { useLocalization } from '../../contexts/LocalizationContext.jsx';
@@ -178,7 +179,7 @@ function getCurrentStep(status, t, generationStatusDetails) {
     return getStageLabel(explicitStage, t);
   }
 
-  if (!status) return null;
+  if (!status || !Object.keys(status).length) return null;
   for (const stage of STAGE_ORDER) {
     if (status[stage] !== undefined && !isCompletedStatus(status[stage])) {
       return getStageLabel(stage, t);
@@ -760,10 +761,14 @@ export default function ProgressIndicator(props) {
     onProcessNextStep,
     onSelectStepImage,
     onRegenerateStepImage,
-    enableScrollableLayerTimeline = false,
+    enableScrollableLayerTimeline: scrollLayerTimeline = false,
     focused = false,
   } = props;
 
+  const timelineId = useId();
+  const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const showTimeline = !focused || timelineExpanded;
+  const enableScrollableLayerTimeline = scrollLayerTimeline && showTimeline;
   const [hasCalledGetSessionImageLayers, setHasCalledGetSessionImageLayers] = useState(false);
   const [previewTime, setPreviewTime] = useState(0);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
@@ -813,6 +818,8 @@ export default function ProgressIndicator(props) {
     [generationStatusDetails, statusMap],
   );
   const sessionPreview = generationStatusDetails?.session || null;
+  const previewStageLabel = getStageLabel(sessionPreview?.previewStage, t) || currentStep;
+  const showProgress = (isGenerationPending || isGenerationWaitingForApproval || isGenerationPaused) && hasProgressStatus;
   const sessionPreviewIdentity = normalizeLayerIdentifier(
     sessionPreview?.id ||
     sessionPreview?._id?.$oid || sessionPreview?._id ||
@@ -927,6 +934,7 @@ export default function ProgressIndicator(props) {
     if (previousSessionPreviewIdentityRef.current === sessionPreviewIdentity) return;
     previousSessionPreviewIdentityRef.current = sessionPreviewIdentity;
     clearPreviewVisualCaches();
+    setTimelineExpanded(false);
     setPreviewTime(0);
     setActiveVideoReadyKey(null);
     setVisualPreloadVersion((version) => version + 1);
@@ -1275,7 +1283,7 @@ export default function ProgressIndicator(props) {
   return (
     <div className={`app-panel vidgenie-progress-panel ${panelShell} rounded-xl p-3 pt-3 transition-shadow duration-200 sm:rounded-2xl sm:p-4`}>
       {errorMessage && (
-        <div role="alert" className={`${errorPanel} p-3 rounded-xl mb-3`}>
+        <div role="alert" data-help-credit-blocked={isWalletShortfall(errorMessage) || undefined} className={`${errorPanel} p-3 rounded-xl mb-3`}>
           {errorMessage.error}
           <div>
             <button
@@ -1289,9 +1297,11 @@ export default function ProgressIndicator(props) {
         </div>
       )}
 
-      {(isGenerationPending || isGenerationWaitingForApproval || isGenerationPaused) && hasProgressStatus ? (
+      {showProgress ? (
         <div className="clear-both mt-4 flex flex-col gap-2 text-left sm:flex-row sm:items-center">
-          <div className={`w-full ${progressTrack} rounded-full overflow-hidden h-3`}>
+          <div role="progressbar" aria-label={uiText('Render status')} aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={Math.round(progressPercentage)} aria-valuetext={`${Math.round(progressPercentage)}% ${currentStep || uiText("Preparing generation")}`}
+            className={`w-full ${progressTrack} rounded-full overflow-hidden h-3`}>
             <div
               className={`h-full transition-all duration-300 ${isGenerationPaused ? 'bg-amber-500' : 'bg-blue-500'}`}
               style={{ width: `${progressPercentage}%` }}
@@ -1372,9 +1382,9 @@ export default function ProgressIndicator(props) {
           <div className="vidgenie-preview-header mb-3 flex flex-wrap items-center justify-between gap-2 text-left">
             <div className="min-w-0">
               <div className="text-sm font-semibold">{focused ? uiText('Live preview') : uiText("Timeline preview")}</div>
-              {!focused && <div className={`mt-0.5 break-words text-xs ${mutedText}`}>
-                {sessionPreview?.previewStage ? getStageLabel(sessionPreview.previewStage, t) : currentStep}
-              </div>}
+              {previewStageLabel && (!focused || !showProgress || previewStageLabel !== currentStep) && (
+                <div className={`mt-0.5 break-words text-xs ${mutedText}`}>{previewStageLabel}</div>
+              )}
             </div>
             <div className={`text-xs tabular-nums ${mutedText}`}>
               {formatTime(previewTime)} / {formatTime(timelineDuration)}
@@ -1433,6 +1443,7 @@ export default function ProgressIndicator(props) {
           <div className="vidgenie-preview-controls mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
+              data-help-playing={isPreviewPlaying || undefined}
               onClick={handlePreviewPlaybackToggle}
               className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition ${
                 colorMode === 'dark'
@@ -1494,7 +1505,15 @@ export default function ProgressIndicator(props) {
             )}
           </div>
 
-          {!focused && <div className="vidgenie-timeline-group mt-3 space-y-2">
+          {focused && (
+            <button type="button" aria-expanded={timelineExpanded} aria-controls={showTimeline ? timelineId : undefined}
+              onClick={() => setTimelineExpanded(expanded => !expanded)}
+              className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-xs font-medium text-fg-secondary hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              {uiText('Timeline')}
+              <FaChevronDown aria-hidden="true" className={`size-3 ${timelineExpanded ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {showTimeline && <div id={timelineId} className="vidgenie-timeline-group mt-3 space-y-2">
             {visualSegments.length > 0 && (
               <div>
                 <div className={`mb-1 text-caption font-semibold uppercase tracking-wide ${mutedText}`}>{uiText("Visuals")}</div>

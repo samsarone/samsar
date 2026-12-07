@@ -1,13 +1,28 @@
 {
-  "Saved default: {seconds} seconds. Changes here apply only to this video.": {
-    "en": "Saved default: {seconds} seconds. Changes here apply only to this video.",
-    "th": "ค่าเริ่มต้นที่บันทึกไว้: {seconds} วินาที การเปลี่ยนแปลงนี้ใช้กับวิดีโอนี้เท่านั้น",
-    "ja": "保存済みのデフォルト: {seconds}秒。ここでの変更はこの動画にのみ適用されます。"
+  "Show page tips": {
+    "en": "Show page tips",
+    "th": "แสดงคำแนะนำการใช้งาน",
+    "ja": "ページのヒントを表示"
   },
-  "Saved default: {ratio}. Changes here apply only to this video.": {
-    "en": "Saved default: {ratio}. Changes here apply only to this video.",
-    "th": "ค่าเริ่มต้นที่บันทึกไว้: {ratio} การเปลี่ยนแปลงนี้ใช้กับวิดีโอนี้เท่านั้น",
-    "ja": "保存済みのデフォルト: {ratio}。ここでの変更はこの動画にのみ適用されます。"
+  "Restart all tips": {
+    "en": "Restart all tips",
+    "th": "เริ่มคำแนะนำทั้งหมดใหม่",
+    "ja": "すべてのヒントを最初から表示"
+  },
+  "Video options": {
+    "en": "Video options",
+    "th": "ตัวเลือกวิดีโอ",
+    "ja": "動画のオプション"
+  },
+  "Default duration: {seconds} seconds.": {
+    "en": "Default duration: {seconds} seconds.",
+    "th": "ระยะเวลาเริ่มต้น: {seconds} วินาที",
+    "ja": "デフォルトの長さ: {seconds}秒。"
+  },
+  "Default aspect ratio: {ratio}.": {
+    "en": "Default aspect ratio: {ratio}.",
+    "th": "อัตราส่วนภาพเริ่มต้น: {ratio}",
+    "ja": "デフォルトのアスペクト比: {ratio}。"
   },
   "{setting}: {model}. Change in Defaults.": {
     "en": "{setting}: {model}. Change in Defaults.",
@@ -34,10 +49,10 @@
     "th": "คำบรรยาย: {state}",
     "ja": "字幕: {state}"
   },
-  "Duration and aspect ratio changes here apply only to this video.": {
-    "en": "Duration and aspect ratio changes here apply only to this video.",
-    "th": "การเปลี่ยนระยะเวลาและอัตราส่วนภาพที่นี่ใช้กับวิดีโอนี้เท่านั้น",
-    "ja": "ここでの長さとアスペクト比の変更は、この動画にのみ適用されます。"
+  "Your duration and aspect ratio choices are saved for future videos.": {
+    "en": "Your duration and aspect ratio choices are saved for future videos.",
+    "th": "ระบบจะบันทึกระยะเวลาและอัตราส่วนภาพที่คุณเลือกไว้สำหรับวิดีโอถัดไป",
+    "ja": "選んだ長さとアスペクト比は、今後の動画にも引き継がれます。"
   },
   "Change defaults": {
     "en": "Change defaults",
@@ -204,10 +219,10 @@
     "th": "ล้างข้อความ",
     "ja": "クリア"
   },
-  "Explore the latest published videos.": {
-    "en": "Explore the latest published videos.",
-    "th": "สำรวจวิดีโอที่เผยแพร่ล่าสุด",
-    "ja": "最近公開された動画をご覧ください。"
+  "Recent and popular videos": {
+    "en": "Recent and popular videos",
+    "th": "วิดีโอใหม่และวิดีโอยอดนิยม",
+    "ja": "最近の動画と人気の動画"
   },
   "Previous videos": {
     "en": "Previous videos",
@@ -238,6 +253,11 @@
     "en": "Express edits",
     "th": "แก้ไขวิดีโอ Express",
     "ja": "Express 編集"
+  },
+  "More actions": {
+    "en": "More actions",
+    "ja": "その他の操作",
+    "th": "การทำงานเพิ่มเติม"
   },
   "More controls": {
     "en": "More controls",
@@ -5798,6 +5818,11 @@
     "en": "Optional prompt to guide motion and pacing.",
     "th": "พรอมต์เพื่อกำหนดการเคลื่อนไหวและจังหวะ (ไม่บังคับ)",
     "ja": "動きとテンポを指定するプロンプト（任意）。"
+  },
+  "Edit video": {
+    "en": "Edit video",
+    "th": "แก้ไขวิดีโอ",
+    "ja": "動画を編集"
   },
   "Options": {
     "en": "Options",
@@ -12289,6 +12314,41 @@
     "th": "สร้างด้วย Samsar",
     "ja": "Samsarで作成"
   },
+  "Welcome! I can help refine your prompt to fit your video settings.": {
+    "en": "Welcome! I can help refine your prompt to fit your video settings.",
+    "th": "ยินดีต้อนรับ! ฉันช่วยปรับพรอมต์ให้เข้ากับการตั้งค่าวิดีโอของคุณได้",
+    "ja": "ようこそ！動画の設定に合わせてプロンプトを整えるお手伝いができます。"
+  },
+  "Welcome! Tell me your video idea and I can help you shape the prompt.": {
+    "en": "Welcome! Tell me your video idea and I can help you shape the prompt.",
+    "th": "ยินดีต้อนรับ! ลองเล่าไอเดียวิดีโอของคุณ แล้วฉันจะช่วยเรียบเรียงเป็นพรอมต์ให้",
+    "ja": "ようこそ！作りたい動画のアイデアを教えてください。一緒にプロンプトを考えましょう。"
+  },
+  "Sign in to chat": {
+    "en": "Sign in to chat",
+    "th": "เข้าสู่ระบบเพื่อแชต",
+    "ja": "ログインしてチャット"
+  },
+  "Open assistant": {
+    "en": "Open assistant",
+    "th": "เปิดผู้ช่วย",
+    "ja": "アシスタントを開く"
+  },
+  "More videos matching {settings}.": {
+    "en": "More videos matching {settings}.",
+    "th": "วิดีโอเพิ่มเติมที่ตรงกับ {settings}",
+    "ja": "「{settings}」に一致するその他の動画。"
+  },
+  "No videos match all your defaults. Showing videos matching {settings}.": {
+    "en": "No videos match all your defaults. Showing videos matching {settings}.",
+    "th": "ยังไม่มีวิดีโอที่ตรงกับค่าเริ่มต้นทั้งหมดของคุณ กำลังแสดงวิดีโอที่ตรงกับ {settings}",
+    "ja": "すべての初期設定に一致する動画はありません。{settings} に一致する動画を表示しています。"
+  },
+  "No videos match all your defaults. Showing recent and popular videos.": {
+    "en": "No videos match all your defaults. Showing recent and popular videos.",
+    "th": "ยังไม่มีวิดีโอที่ตรงกับค่าเริ่มต้นทั้งหมดของคุณ กำลังแสดงวิดีโอใหม่และวิดีโอยอดนิยม",
+    "ja": "すべての初期設定に一致する動画はありません。最近の動画と人気の動画を表示しています。"
+  },
   "Loading videos...": {
     "en": "Loading videos...",
     "th": "กำลังโหลดวิดีโอ...",
@@ -12324,9 +12384,49 @@
     "th": "การตั้งค่าโมเดล",
     "ja": "モデル設定"
   },
+  "Generation details for {title}": {
+    "en": "Generation details for {title}",
+    "th": "รายละเอียดการสร้างวิดีโอ {title}",
+    "ja": "「{title}」の生成情報"
+  },
   "Not recorded": {
     "en": "Not recorded",
     "th": "ไม่ได้บันทึกไว้",
     "ja": "記録なし"
+  },
+  "Canvas Editor": {
+    "en": "Canvas Editor",
+    "th": "ตัวแก้ไขผืนผ้าใบ",
+    "ja": "キャンバスエディター"
+  },
+  "Ad Creator": {
+    "en": "Ad Creator",
+    "th": "สร้างโฆษณา",
+    "ja": "広告作成"
+  },
+  "Movie Maker": {
+    "en": "Movie Maker",
+    "th": "สร้างภาพยนตร์",
+    "ja": "ムービー作成"
+  },
+  "Extension Sign-In": {
+    "en": "Extension Sign-In",
+    "th": "เข้าสู่ระบบส่วนขยาย",
+    "ja": "拡張機能のログイン"
+  },
+  "Verification": {
+    "en": "Verification",
+    "th": "ยืนยันตัวตน",
+    "ja": "認証"
+  },
+  "Email Verification": {
+    "en": "Email Verification",
+    "th": "ยืนยันอีเมล",
+    "ja": "メール認証"
+  },
+  "Home": {
+    "en": "Home",
+    "th": "หน้าหลัก",
+    "ja": "ホーム"
   }
 }
