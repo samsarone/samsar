@@ -236,6 +236,7 @@ export default function ListImageSessions() {
                 />
               </div>
               <button
+                data-help-target="image-session-create"
                 onClick={openCreateDialog}
                 className="min-h-[40px] rounded-md bg-rose-500 px-4 py-2 text-sm font-medium text-white hover:bg-rose-600"
               >{uiText("New Image Session")}</button>
@@ -304,9 +305,9 @@ export default function ListImageSessions() {
             className="absolute inset-0 bg-black/60"
             onClick={closeCreateDialog}
           />
-          <div className={`relative z-10 max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-xl p-4 shadow-[0_20px_46px_rgba(0,0,0,0.5)] sm:p-6 ${dialogSurface}`}>
+          <div role="dialog" aria-modal="true" aria-labelledby="create-image-session-heading" className={`relative z-10 max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-xl p-4 shadow-[0_20px_46px_rgba(0,0,0,0.5)] sm:p-6 ${dialogSurface}`}>
             <form onSubmit={handleCreateSessionSubmit}>
-              <div className="text-lg font-semibold">{uiText("Create new Image session")}</div>
+              <div id="create-image-session-heading" className="text-lg font-semibold">{uiText("Create new Image session")}</div>
               <div className={`mt-1 text-sm ${dialogSubtleText}`}>{uiText("Choose a canvas and optional background layer.")}</div>
 
               <div className="mt-5 space-y-4">

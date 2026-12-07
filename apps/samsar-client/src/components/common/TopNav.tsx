@@ -15,7 +15,6 @@ import { FaStar } from 'react-icons/fa6';
 import { getHeaders } from '../../utils/web.jsx';
 import { toast } from 'react-toastify';
 import { useLocalization } from '../../contexts/LocalizationContext.jsx';
-import { hasInsufficientGenerationCredits } from '../../utils/defaultRoutes.js';
 
 import { IS_STANDALONE_DEPLOYMENT } from '../../utils/environment.jsx';
 
@@ -140,13 +139,6 @@ export default function TopNav(props) {
     location.pathname.includes('/image_sessions');
   const isAudioEditor = location.pathname.startsWith('/audio/studio');
   const isStudioEditor = location.pathname === '/video' || location.pathname.startsWith('/video/');
-  const isVideoEditor = location.pathname.includes('/video/') || location.pathname.includes('/vidgenie/') || location.pathname.includes('/vidgpt/') || location.pathname.includes('/adcreator/');
-  const isGenerationWorkspace =
-    isImageEditor ||
-    isAudioEditor ||
-    isVideoEditor ||
-    location.pathname === '/vidgenie' ||
-    location.pathname.startsWith('/vidgenie/');
   const isGenerationsView = location.pathname.startsWith('/generations');
 
   const {
@@ -709,32 +701,17 @@ export default function TopNav(props) {
     const creditsButtonClass = `border border-line-control text-fg ${colorMode === 'dark' ? 'bg-black/15 hover:border-[#f6c453]/60 hover:bg-[#20232e]' : 'bg-white/75 hover:border-slate-300 hover:bg-white'}`;
     const creditsLabelClass = 'text-fg-muted';
     const formattedCredits = formatCredits(userCredits);
-    const showLowCreditCue = isGenerationWorkspace && hasInsufficientGenerationCredits(user);
-    const cueClasses = colorMode === 'dark'
-      ? 'border-[#f6c453]/25 bg-[#fff4d6] text-slate-950 shadow-[0_14px_30px_rgba(0,0,0,0.28)]'
-      : 'border-slate-200 bg-slate-950 text-white shadow-[0_14px_30px_rgba(15,23,42,0.18)]';
-    const cuePointerClasses = colorMode === 'dark'
-      ? 'border-l-[#f6c453]/25 border-t-[#f6c453]/25 bg-[#fff4d6]'
-      : 'border-l-slate-200 border-t-slate-200 bg-slate-950';
-
     userCreditsDisplay = (
-      <div className="relative">
-        {showLowCreditCue ? (
-          <div
-            className={`pointer-events-none absolute right-0 top-full z-[1300] mt-2 w-max rounded-lg border px-3 py-2 text-xs font-semibold leading-none animate-bounce motion-reduce:animate-none ${cueClasses}`}
-          >{uiText("Add credits to generate")}<span className={`absolute right-6 top-[-5px] h-3 w-3 rotate-45 border-l border-t ${cuePointerClasses}`} />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={gotoCreditsBilling}
-          className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-semibold leading-none transition-colors ${creditsButtonClass}`}
-          aria-label={uiText("Open billing. Current balance {value0} credits", { value0: formattedCredits })}
-        >
-          <span className={creditsLabelClass}>{uiText("Credits remaining")}</span>
-          <span>{formattedCredits}</span>
-        </button>
-      </div>
+      <button
+        data-help-target="credit-balance"
+        type="button"
+        onClick={gotoCreditsBilling}
+        className={`inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-semibold leading-none transition-colors ${creditsButtonClass}`}
+        aria-label={uiText("Open billing. Current balance {value0} credits", { value0: formattedCredits })}
+      >
+        <span className={creditsLabelClass}>{uiText("Credits remaining")}</span>
+        <span>{formattedCredits}</span>
+      </button>
     );
   }
   let errorMessageDisplay = <span />;
@@ -774,16 +751,7 @@ export default function TopNav(props) {
   }
 
   let controlbarView: React.ReactNode = null;
-  if (isAudioEditor) {
-    const editorShortcutClass = `border border-line-strong bg-surface-raised text-fg-body ${colorMode === 'dark' ? 'hover:border-[#f6c453]/60 hover:bg-[#292d3a]' : 'hover:bg-slate-50'}`;
-    controlbarView = (
-      <div className="flex items-center gap-2">
-        <button type="button" className={`hidden min-h-9 rounded-full px-3 text-xs font-semibold sm:inline-flex sm:items-center ${editorShortcutClass}`} onClick={openVideoEditor}>{uiText("Video Editor")}</button>
-        <button type="button" className={`hidden min-h-9 rounded-full px-3 text-xs font-semibold md:inline-flex md:items-center ${editorShortcutClass}`} onClick={openImageEditor}>{uiText("Image Editor")}</button>
-        <div className="inline-flex min-h-9 items-center rounded-full border border-[#f6c453]/60 bg-[#f6c453]/15 px-3 text-xs font-semibold text-[#f6c453]">{uiText("Audio Studio")}</div>
-      </div>
-    );
-  } else if (!isWorkspaceLoading && (location.pathname.includes('/video/') || isImageEditor)) {
+  if (!isWorkspaceLoading && (location.pathname.includes('/video/') || /^\/(?:image|iamge)\/studio\/[^/]+/.test(location.pathname))) {
     controlbarView = (
       <Suspense fallback={<div aria-hidden="true" className="h-9" />}>
       <CanvasControlBar
@@ -838,16 +806,18 @@ export default function TopNav(props) {
           className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
           onClick={openVideoEditor}
         >{uiText("Video Editor")}</button>
-        <button
-          type="button"
-          className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
-          onClick={openImageEditor}
-        >{uiText("Image Editor")}</button>
-        <button
-          type="button"
-          className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
-          onClick={openAudioEditor}
-        >{uiText("Audio Studio")}</button>
+        {(!user?._id || user.isExternalUser) && <>
+          <button
+            type="button"
+            className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
+            onClick={openImageEditor}
+          >{uiText("Image Editor")}</button>
+          <button
+            type="button"
+            className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
+            onClick={openAudioEditor}
+          >{uiText("Audio Studio")}</button>
+        </>}
         <button
           type="button"
           className={`inline-flex min-h-10 items-center justify-center rounded-full px-3 py-1.5 text-xs font-semibold transition lg:min-h-[38px] lg:px-4 lg:py-2 lg:text-sm ${galleryShortcutActive}`}
@@ -863,16 +833,16 @@ export default function TopNav(props) {
   if (isGenerationsView) {
     return (
       <div data-app-top-nav className={`${navShell} fixed top-0 inset-x-0 z-[1200] h-[76px]`}>
-        <div className="grid h-full w-full grid-cols-[minmax(150px,0.8fr)_minmax(0,auto)_minmax(150px,0.8fr)] items-center gap-3 px-3 sm:px-4 lg:grid-cols-[minmax(190px,1fr)_auto_minmax(190px,1fr)] lg:px-6">
+        <div className="grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 sm:px-4 lg:grid-cols-[minmax(190px,1fr)_auto_minmax(190px,1fr)] lg:px-6">
           <div className="flex h-full items-center justify-start">
-            <BrandLogo onClick={() => navigate('/')} className="w-full max-w-[210px] lg:max-w-[250px]" />
+            <BrandLogo onClick={() => navigate('/')} />
           </div>
           <div className="flex h-full items-center justify-center">
             {controlbarView}
           </div>
           <div className="flex min-w-0 items-center justify-end gap-2 text-xs sm:text-sm">
             {errorMessageDisplay}
-            <div className="hidden items-center lg:flex">
+            <div className="flex items-center">
               {addSessionButton}
             </div>
             <div className="hidden items-center justify-end xl:flex">
@@ -891,12 +861,10 @@ export default function TopNav(props) {
 
   return (
     <div data-app-top-nav className={`${navShell} fixed top-0 inset-x-0 z-[1200] h-[56px]`}>
-      <div className={`grid h-full w-full items-center gap-2 px-2 pr-3 ${isStudioEditor && isExpressGeneration ? "grid-cols-[minmax(80px,10%)_minmax(0,1fr)_auto] lg:gap-2 lg:pr-3" : "grid-cols-[minmax(132px,14%)_minmax(0,1fr)_auto] lg:gap-5 lg:pr-8"}`}>
-        <div className="flex h-full items-center justify-center px-2">
-          <BrandLogo onClick={() => navigate('/')} className="w-full max-w-[220px] px-2 lg:max-w-[260px] lg:px-4" />
-        </div>
+      <div className={`grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-2 pr-3 ${isStudioEditor && isExpressGeneration ? "lg:pr-3" : "lg:gap-5 lg:pr-8"}`}>
+        <BrandLogo onClick={() => navigate('/')} />
         <div className="flex min-w-0 items-center justify-center h-full py-[2px] lg:justify-end lg:pr-1">
-          <div className="flex h-full w-full min-w-0 items-center justify-center lg:justify-end">
+          <div className={`h-full w-full min-w-0 items-center justify-center lg:justify-end ${isImageEditor ? "hidden lg:flex" : "flex"}`}>
             {controlbarView}
           </div>
         </div>

@@ -14,6 +14,7 @@ import {
   isKimiInferenceModel,
   isQwenInferenceModel,
   normalizeInferenceModel,
+  getDefaultInferenceModel,
 } from './GoogleGemini.js';
 import {
   KIMI_K3_REASONING_EFFORT,
@@ -400,7 +401,7 @@ function hasConfiguredInferenceProvider(provider, model, chatRequest = {}) {
     return Boolean(getGenblazeClient()) && hasGenblazeModelMapping(model, chatRequest);
   }
   if (provider === DOCKER_INFERENCE_PROVIDER.SAMSAR) {
-    return Boolean(getExternalClient());
+    return !isFalseyEnv(process.env.SAMSAR_EXTERNAL_INFERENCE_ENABLED) && Boolean(getExternalClient());
   }
   return false;
 }
@@ -654,10 +655,30 @@ export async function createOpenRouterChatCompletion(chatRequest = {}) {
   );
 }
 
+export function getAvailableDefaultInferenceModel() {
+  const preferred = getDefaultInferenceModel();
+  if (!isStandaloneEdition() || resolveConfiguredInferenceProvider(preferred)) return preferred;
+  const alternatives = [
+    'claude-fable-5.2', 'gpt-6.2-astra', 'gpt-6.1-sol', 'claude-opus-5.5',
+    'gemini-4-carbon', 'gemini-4-neon', 'QWEN3.8', 'kimi-k3',
+  ];
+  return alternatives.find(model => model !== preferred && resolveConfiguredInferenceProvider(model)) || '';
+}
+
+export function getRequiredDefaultInferenceModel() {
+  const model = getAvailableDefaultInferenceModel();
+  if (!model) {
+    throw Object.assign(new Error('No inference model is configured for this standalone installation.'), {
+      code: 'NO_INFERENCE_MODEL_CONFIGURED',
+    });
+  }
+  return model;
+}
+
 function normalizeRequestedInferenceModel(value) {
   const requestedModel = normalizeString(value).toLowerCase();
   if (!requestedModel) {
-    return normalizeInferenceModel();
+    return getAvailableDefaultInferenceModel();
   }
 
   if (isGeminiInferenceModel(requestedModel)) {
@@ -670,7 +691,7 @@ function normalizeRequestedInferenceModel(value) {
   const normalizedModel = normalizeInferenceModel(requestedModel);
   const defaultModel = normalizeInferenceModel();
   const gptAlias = requestedModel.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-  return normalizedModel !== defaultModel ||
+  return supportsInferenceEffort(requestedModel) || normalizedModel !== defaultModel ||
     /^GPT(?:61SOL|62ASTRA|6ASTRA|56SOL|56|6)(?:HIGH|XHIGH|EXTRAHIGH)?$/.test(gptAlias) ||
     requestedModel === defaultModel ||
     requestedModel.startsWith(`${defaultModel}-`)

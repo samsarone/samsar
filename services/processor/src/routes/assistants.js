@@ -62,11 +62,15 @@ router.post('/submit_assistant_query', async function(req, res) {
 
 router.get('/assistant_query_status', async function(req, res) {
   try {
-    if (req.query.include_messages === 'true') {
+    if (req.query.workspace || req.query.include_messages === 'true') {
       const userId = verifyUserAuth(req.headers);
       if (!userId) return res.status(401).json({ error: 'Unauthorized' });
       const snapshot = await getAssistantStreamSnapshot(userId, req.query);
-      return res.json({ status: snapshot.sessionMessageGenerationPending ? 'PENDING' : 'COMPLETED', sessionDetails: snapshot });
+      const status = snapshot.sessionMessageGenerationPending ? 'PENDING' : 'COMPLETED';
+      if (status === 'PENDING' && req.query.include_messages !== 'true') {
+        return res.json({ status, assistantStream: snapshot.assistantStream, assistantSessionVersion: snapshot.assistantSessionVersion });
+      }
+      return res.json({ status, sessionDetails: snapshot });
     }
     // Preserve the existing REST response for callers that do not opt in.
     res.send(await getAssistantQueryGenerationStatus(req.query.id));

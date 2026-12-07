@@ -40,25 +40,25 @@ function harness(model = 'gpt-6.2-astra', adapter = 'openrouter') {
   return { account, store, session, state, response, dependencies, charge, Sessions };
 }
 
-test('session assistant defaults missing preferences to Opus for provider routing and billing', async () => {
+test('session assistant defaults missing preferences to Fable for provider routing and billing', async () => {
   for (const selectedAssistantModel of [undefined, null, '', '   ']) {
-    const h = harness('claude-opus-5.5');
+    const h = harness('claude-fable-5.2');
     h.dependencies.User.findById = async () => ({
       selectedInferenceModel: 'gpt-6.2-astra', selectedAssistantModel,
     });
     const generate = h.dependencies.createCompletion;
     h.dependencies.createCompletion = async (request, inferenceModel, ...args) => {
-      assert.equal(inferenceModel, 'claude-opus-5.5');
-      assert.equal(request.model, 'claude-opus-5-5');
+      assert.equal(inferenceModel, 'claude-fable-5.2');
+      assert.equal(request.model, 'claude-fable-5-2');
       assert.equal(request.previous_response_id, undefined);
       return generate(request, inferenceModel, ...args);
     };
     const result = await createAssistantCompletion('user', {
       session_id: sessionId, input: 'Hello', previous_response_id: 'old-openai-response',
     }, { dependencies: h.dependencies });
-    assert.equal(result.creditsCharged, 0.492);
+    assert.equal(result.creditsCharged, 0.972);
     assert.equal(h.state.providerCalls, 1);
-    assert.equal([...h.store.records.values()][0].billing.pricingModel, 'claude-opus-5.5');
+    assert.equal([...h.store.records.values()][0].billing.pricingModel, 'claude-fable-5.2');
   }
 });
 
@@ -84,9 +84,10 @@ test('session assistant preserves explicit model choices for provider routing', 
   }
 });
 
-for (const [model, expectedCredits] of [['gpt-6.2-astra', 0.984], ['gemini-4-carbon', 0.246], ['qwen3.8-max', 0.207], ['kimi-k3', 0.378], ['claude-opus-5.5', 0.492]]) {
+for (const [model, expectedCredits] of [['gpt-6.2-astra', 0.984], ['gemini-4-carbon', 0.492], ['qwen3.8-max', 0.207], ['kimi-k3', 0.378], ['claude-opus-5.5', 0.492]]) {
   for (const endpoint of ['session', 'external']) {
-    test(`${endpoint} assistant ${model} applies 20% once and replays the saved response`, async () => {
+    test(`${endpoint} assistant ${model} applies 20% once and replays the saved response`, async (t) => {
+      t.mock.method(Date, 'now', () => Date.UTC(2026, 11, 1));
       const h = harness(model);
       const request = { session_id: sessionId, input: 'Hello', messages: [{ role: 'user', content: 'Hello' }],
         pricingMultiplier: 99, samsarBilling: { costUsd: 0 } };

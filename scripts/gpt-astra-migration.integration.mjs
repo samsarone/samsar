@@ -29,9 +29,10 @@ function servicePath(name, file) {
 }
 
 for (const [name, modelsFile, adapterFile] of services) {
-  test(`${name}: defaults stay on Astra while Sol and Claude choices remain distinct`, async () => {
+  test(`${name}: defaults to Fable and preserves explicit model choices and Astra aliases`, async () => {
     const models = await import(pathToFileURL(servicePath(name, modelsFile)));
-    for (const alias of [undefined, 'gpt-6.2-astra', 'GPT 6.2 Astra High', 'gpt-6-astra', 'GPT 6 Astra High', 'gpt-5.6-sol']) {
+    assert.equal(models.normalizeInferenceModel(undefined), 'claude-fable-5.2');
+    for (const alias of ['gpt-6.2-astra', 'GPT 6.2 Astra High', 'gpt-6-astra', 'GPT 6 Astra High', 'gpt-5.6-sol']) {
       assert.equal(models.normalizeInferenceModel(alias), 'gpt-6.2-astra', String(alias));
     }
     for (const alias of ['gpt-6.1-sol-xhigh', 'GPT 6.1 Sol Extra High', 'gpt-6.2-astra-xhigh']) {

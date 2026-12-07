@@ -16,20 +16,18 @@ export function CreateComposerSkeleton() {
         <SkeletonBlock className="h-10 w-36" />
       </div>
       <div className="vidgenie-editor-card rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-6">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <SkeletonBlock className="h-5 w-36" />
-          <SkeletonBlock className="h-9 w-24" />
+        <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <SkeletonBlock className="h-5 w-36 max-w-full" />
+          <div className="col-span-2 row-start-2 grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:flex">
+            <SkeletonBlock className="h-11 w-full rounded-lg sm:w-28" />
+            <SkeletonBlock className="h-11 w-full rounded-lg sm:w-36" />
+          </div>
+          <SkeletonBlock className="col-start-2 row-start-1 h-11 w-24 sm:col-start-3 sm:h-9" />
         </div>
         <SkeletonBlock className="h-40 w-full rounded-xl sm:h-44" />
         <div className="mt-3 flex justify-between gap-3">
           <SkeletonBlock className="h-3 w-56 max-w-[70%]" />
           <SkeletonBlock className="h-3 w-16" />
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:max-w-md">
-          {[0, 1].map((field) => <div key={field} className="space-y-1.5">
-            <SkeletonBlock className="h-4 w-20" />
-            <SkeletonBlock className="h-11 w-full rounded-lg" />
-          </div>)}
         </div>
         <div className="mt-4 flex justify-between gap-3 border-t border-line pt-4">
           <SkeletonBlock className="h-9 w-20" />

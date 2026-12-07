@@ -1099,6 +1099,7 @@ const VideoCanvas = forwardRef((props, ref) => {
   if (isEditImageView && !hasActiveImageInFrame) {
     canvasEditUploadOverlay = (
       <ImageUploadOverlay
+        editorVariant={editorVariant}
         aspectRatio={aspectRatio}
         canvasDimensions={canvasDimensions}
         onUpload={openUploadDialog}
@@ -1154,22 +1155,22 @@ const VideoCanvas = forwardRef((props, ref) => {
       : 'bg-[#f1f5f9] border border-slate-300';
   const canvasShellClassName =
     editorVariant === "imageStudio"
-      ? "m-auto relative py-6 pl-0 pr-0"
+      ? "relative"
       : `m-auto relative rounded-xl px-4 py-6 ${canvasSurfaceClassName}`;
 
   return (
     <div
       className={`${canvasShellClassName} ${textColor} overflow-visible`}
       style={{
-        display: editorVariant === 'imageStudio' ? 'inline-block' : 'block',
-        width: editorVariant === 'imageStudio' ? undefined : 'max-content',
+        display: 'block',
+        width: 'max-content',
         boxSizing: 'border-box',
       }}
     >
       {canvasInternalLoading}
       <div
         ref={canvasFrameRef}
-        className={`relative z-[40] overflow-visible ${editorVariant === 'imageStudio' ? 'inline-block' : 'block'}`}
+        className="relative z-[40] block overflow-visible"
         style={{
           width: `${canvasDimensions.width}px`,
           height: `${canvasDimensions.height}px`,

@@ -162,7 +162,7 @@ export default function CanvasControlBar(props) {
   let canvasDimensionsDisplay = null;
   if (canvasActualDimensions) {
     canvasDimensionsDisplay = (
-      <div className={metricSurfaceClassName}>
+      <div className={`${metricSurfaceClassName} ${isImageStudio ? "max-sm:hidden" : ""}`}>
         <div className="px-3 py-1.5">
           <div className={metricValueClassName}>
             {canvasActualDimensions.width} x {canvasActualDimensions.height}
@@ -240,7 +240,7 @@ export default function CanvasControlBar(props) {
   );
   const secondaryControls = (<>
         {!isImageStudio && (
-          <div className={sectionSurfaceClassName}>
+          <div className={sectionSurfaceClassName} data-help-target={!isRenderPending && !isReadOnlyMode && !isVideoPreviewPlaying ? 'studio-render' : undefined}>
             <IconActionButton {...iconActionProps} title={uiText("Download current frame")} onClick={downloadCurrentFrame}>
               <FaDownload className="text-label" />
             </IconActionButton>
@@ -304,7 +304,7 @@ export default function CanvasControlBar(props) {
       className="relative flex min-w-0 max-w-full min-h-[34px] items-center justify-center"
       style={{ zIndex: 1230 }}
     >
-      <div className="flex max-w-full items-center gap-1 whitespace-nowrap lg:gap-2">
+      <div className={`flex max-w-full items-center gap-1 whitespace-nowrap lg:gap-2 ${isImageStudio ? "flex-wrap justify-center" : ""}`}>
         {!compactExpress && canvasDimensionsDisplay}
         {expressGenerationLink}
         {!compactExpress && readOnlyControlDisplay}

@@ -1,4 +1,5 @@
 import { getUiLocale, formatUiNumber } from '../../utils/localization.js';
+import GuidedHelpPreferences from "../guidedHelp/GuidedHelpPreferences.jsx";
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -527,6 +528,11 @@ function ExternalStudioContent({ openCredits }) {
           </div>
         </div>
 
+        <details className="mt-3 text-sm text-slate-200">
+          <summary className="w-fit cursor-pointer rounded py-2 font-medium focus-visible:outline focus-visible:outline-2">{uiText("Settings")}</summary>
+          <div className="mt-1 max-w-md"><GuidedHelpPreferences /></div>
+        </details>
+
         {notice ? (
           <div
             className={`mt-6 rounded-2xl border px-4 py-3 text-sm ${
@@ -545,6 +551,7 @@ function ExternalStudioContent({ openCredits }) {
               <h2 className="text-xl font-semibold text-white">{uiText("Text to video")}</h2>
               <div className="mt-4 space-y-4">
                 <textarea
+                  data-help-target="external-prompt"
                   value={textForm.prompt}
                   onChange={(event) => setTextForm((current) => ({ ...current, prompt: event.target.value }))}
                   placeholder={uiText("Describe the video you want to create.")}
@@ -607,6 +614,7 @@ function ExternalStudioContent({ openCredits }) {
                   type="file"
                   accept="image/*"
                   multiple
+                  data-help-target="external-frames"
                   onChange={(event) => setImageFiles(Array.from(event.target.files || []))}
                   className="block w-full text-sm text-slate-300"
                 />
@@ -672,7 +680,7 @@ function ExternalStudioContent({ openCredits }) {
 
           <div className="space-y-6">
             <section id="credits" ref={creditsSection} className="scroll-mt-[calc(var(--app-nav-height)+var(--workspace-inset))] rounded-3xl border border-white/10 bg-white/5 p-6">
-              <h2 className="text-xl font-semibold text-white">{uiText("Top up credits")}</h2>
+              <h2 data-help-target="external-credits" className="text-xl font-semibold text-white">{uiText("Top up credits")}</h2>
               <div className="mt-4 space-y-4">
                 <select
                   value={rechargeCredits}

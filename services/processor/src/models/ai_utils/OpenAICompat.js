@@ -39,8 +39,13 @@ export async function createCompatibleChatCompletion(
   dependencyOverrides = {},
 ) {
   try {
+    if (!chatRequest?.model) {
+      const model = getDefaultUserInferenceModel();
+      if (!model) throw new Error('No inference model is configured for this deployment.');
+      chatRequest = { ...chatRequest, model };
+    }
     if (shouldUseStandaloneInferenceAdapterFallback(chatRequest)) {
-      const model = chatRequest?.model || getDefaultUserInferenceModel();
+      const model = chatRequest.model;
       const providers = getConfiguredInferenceProviders(model, chatRequest);
       if (providers.length > 1) {
         return runInferenceAdapterFallback(
@@ -77,7 +82,7 @@ function normalizeAuthorization(value) {
 }
 
 function shouldUseStandaloneInferenceAdapterFallback(chatRequest = {}) {
-  const model = chatRequest?.model || getDefaultUserInferenceModel();
+  const model = chatRequest.model;
   const productionQwenRoutingEnabled = isQwenInferenceModel(model) &&
     isQwenInferenceAdapterRoutingEnabled();
   if (!isStandaloneEdition() && !productionQwenRoutingEnabled) {
@@ -204,7 +209,7 @@ async function createCompatibleChatCompletionForProvider(
     maxRetries,
     ...request
   } = chatRequest || {};
-  const model = request?.model || getDefaultUserInferenceModel();
+  const model = request.model;
   if (shouldUseSamsarExternalInference(chatRequest)) {
     return await createSamsarExternalChatCompletion(chatRequest, dependencyOverrides);
   }

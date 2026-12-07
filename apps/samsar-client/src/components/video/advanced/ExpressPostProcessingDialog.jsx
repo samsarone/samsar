@@ -7,13 +7,14 @@ import { buildExpressPostProcessingRequest, createDefaultPostProcessingForm, ses
 import { getRerollCandidateLayers, getRerollLocalCreditEstimate, normalizeRerollLayerIndexes } from '../../oneshot_editor/RerollScenePreview.jsx';
 import { useUser } from '../../../contexts/UserContext.jsx';
 import { useDeploymentModelAvailability } from '../../../hooks/useDeploymentModelAvailability.js';
+import { useInferenceModelAvailability } from '../../../hooks/useInferenceModelAvailability.js';
 import { useUiLanguage } from '../../../hooks/useUiLanguage.js';
 import { useSessionPostProcessingPreferences } from '../../../hooks/useSessionPostProcessingPreferences.js';
 import { translateText as uiText } from '../../../utils/localization.js';
 import { getHeaders } from '../../../utils/web.jsx';
 import { resolveSessionAudioLanguage, resolveSubtitleRegenerationDefault } from '../../../utils/subtitleRegenerationLanguage.mjs';
 import { getVideoPostProcessingRequestUrls, isMissingVideoPostProcessingRoute } from '../../../utils/videoPostProcessingApi.mjs';
-import { inferSavedInferenceEffort } from '../../common/InferenceEffortSelect.jsx';
+import { resolveCreateDefaults, resolveDefaultTextModel } from '../../../utils/generationDefaults.mjs';
 import { resolveSessionInferenceSettings } from '../../../utils/sessionPostProcessingSettings.mjs';
 
 const API_SERVER = import.meta.env.VITE_PROCESSOR_API;
@@ -22,6 +23,7 @@ export default function ExpressPostProcessingDialog({ session, onClose, onReques
   useUiLanguage();
   const { user, getUserAPI } = useUser();
   const { isStandaloneDeployment, hasSubtitleGenerationCredentials } = useDeploymentModelAvailability();
+  const { modelValues } = useInferenceModelAvailability();
   const canGenerateSubtitles = !isStandaloneDeployment || hasSubtitleGenerationCredentials;
   const [action, setAction] = useState('generated_outro');
   const [form, setForm] = useState(() => ({ ...createDefaultPostProcessingForm(session), subtitleLanguage: resolveSubtitleRegenerationDefault(session) || '' }));
@@ -55,10 +57,8 @@ export default function ExpressPostProcessingDialog({ session, onClose, onReques
     const headers = getHeaders();
     if (!user || !headers) { onClose(); showLoginDialog?.(); return; }
     try {
-      const inferenceSettings = resolveSessionInferenceSettings(session, {
-        inferenceModel: user.selectedInferenceModel,
-        inferenceEffort: inferSavedInferenceEffort(user),
-      });
+      const inferenceSettings = resolveSessionInferenceSettings(session,
+        resolveCreateDefaults(user, resolveDefaultTextModel(modelValues)));
       const operation = buildExpressPostProcessingRequest({
         actionKey, id, postProcessingForm, currentRenderHasOutro: sessionHasOutroImage(session),
         canGenerateSubtitles, postProcessingAudioLanguage: audioLanguage, rerollLayerIndexes: indexes,

@@ -14,7 +14,6 @@ import { normalizeProviderMediaPayload } from './utils/ProviderMediaPayload.js';
 import { isSafetyRejectionMessage } from './utils/ImageFailureClassification.js';
 import {
   GPT_56_SOL_INFERENCE_MODEL,
-  getDefaultUserInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -31,6 +30,8 @@ import {
   isQwenInferenceAdapterRoutingEnabled,
   resolveConfiguredInferenceProvider,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './inference/SamsarExternalInferenceAdapter.js';
 import { withInferenceAuthorization } from './inference/RequestInferenceModel.js';
 import { isStandaloneEdition, usesLocalAssetStorage } from './utils/Environment.js';
@@ -47,7 +48,7 @@ function normalizeAuthorization(value) {
 }
 
 function shouldUseStandaloneInferenceAdapterFallback(chatRequest = {}) {
-  const model = chatRequest?.model || getDefaultUserInferenceModel();
+  const model = chatRequest.model;
   const productionQwenRoutingEnabled = isQwenInferenceModel(model) &&
     isQwenInferenceAdapterRoutingEnabled();
   if (!isStandaloneEdition() && !productionQwenRoutingEnabled) {
@@ -188,7 +189,7 @@ async function createInferenceChatCompletionForProvider(
     timeoutMs,
     ...providerRequest
   } = chatRequest || {};
-  const requestedModel = providerRequest.model || getDefaultUserInferenceModel();
+  const requestedModel = providerRequest.model;
   const gptAlias = typeof requestedModel === 'string'
     ? requestedModel.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()
     : '';
@@ -213,6 +214,7 @@ async function createInferenceChatCompletionForProvider(
   }
   const nativeProviderRequest = {
     ...providerRequest,
+    model,
     ...(timeout !== undefined ? { timeout } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(maxRetries !== undefined ? { maxRetries } : {}),
@@ -290,12 +292,13 @@ async function createInferenceChatCompletionForProvider(
 }
 
 export async function createCompatibleInferenceChatCompletion(
-  chatRequest = {},
+  request = {},
   dependencyOverrides = {},
 ) {
+  const chatRequest = request?.model ? request : { ...request, model: getRequiredDefaultInferenceModel() };
   if (shouldUseStandaloneInferenceAdapterFallback(chatRequest)) {
     const providers = getConfiguredInferenceProviders(
-      chatRequest?.model || getDefaultUserInferenceModel(),
+      chatRequest.model,
       chatRequest,
     );
     if (providers.length > 1) {
@@ -519,7 +522,7 @@ export async function getAlternatePromptFromPrompt(
   retryCount,
   failureMessage = '',
   rewriteMode = 'generation_failure',
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   userInferenceAuthorization,
 ) {
   const policyHint = getPolicyHintFromFailureMessage(failureMessage);
@@ -569,13 +572,13 @@ export async function getAlternatePromptFromPrompt(
 
 export async function sendAssistantMessageRequest(
   messageList,
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   userInferenceAuthorization,
   reasoningEffort,
 ) {
 
+  const inferenceModel = normalizeInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
   try {
-    const inferenceModel = normalizeInferenceModel(userInferenceModel);
     const payload = {
       messages: messageList,
       model: inferenceModel,

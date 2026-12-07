@@ -10,6 +10,15 @@ import {
   runInferenceAdapterFallback,
 } from './OpenAICompat.js';
 
+test('a request with no explicit model sends the resolved Fable model to the provider', async () => {
+  const request = { messages: [{ role: 'user', content: 'Hello.' }], bypassSamsarExternalInference: true };
+  const response = await createCompatibleChatCompletion({}, request, {
+    createAnthropicChatCompletion: async (payload) => payload,
+  });
+  assert.equal(response.model, 'claude-fable-5.2');
+  assert.equal(request.model, undefined);
+});
+
 test('native Gemini dispatch forwards its deadline and aborts a stalled body without retrying', async () => {
   let dispatches = 0;
   let signal;

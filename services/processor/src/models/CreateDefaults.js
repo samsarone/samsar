@@ -1,35 +1,16 @@
 import User from '../schema/User.js';
 import { getDBConnectionString } from './DBString.js';
-import { CREATE_ASPECT_RATIOS, CREATE_DURATIONS, resolveCreateDefaults } from '../consts/CreateDefaults.js';
-import { INFERENCE_MODEL_OPTIONS, normalizeSupportedInferenceModel } from '../consts/InferenceModels.js';
-import { IMAGE_MODEL_PRICES, VIDEO_MODEL_PRICES } from '../consts/ModelPrices.js';
+import { CREATE_ASPECT_RATIOS, CREATE_DURATIONS, getCreateDefaultModelValues, resolveCreateDefaults } from '../consts/CreateDefaults.js';
+import { normalizeSupportedInferenceModel } from '../consts/InferenceModels.js';
 import { IMAGE_GENERAITON_MODEL_TYPES, VIDEO_GENERATION_MODEL_TYPES } from '../consts/ModelTypes.js';
-import { TEXT_TO_VIDEO_IMAGE_MODEL_KEYS, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS } from '../consts/ExpressVideoModelOptions.js';
-import { getExpressVideoPricingDistributionPerSecond } from '../consts/pricing/ExpressVideoPricingDistribution.js';
 import { normalizeStoredGPTImageModelKey } from '../consts/GPTImageModelKeys.js';
 import { normalizeKlingModelKey } from '../utils/KlingModel.js';
 import { getReasoningModelBase, resolveInferenceEffort } from '../inference/ReasoningModels.js';
-import { filterModelsForDeploymentAvailability } from './api/DeploymentModelConfig.js';
+
+export { getCreateDefaultModelValues };
 
 const FIELDS = Object.freeze(['inferenceModel', 'imageModel', 'videoModel', 'inferenceEffort', 'duration', 'aspectRatio', 'enableSubtitles']);
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });
-
-function expressOptions(prices, keys) {
-  return keys.filter((key) => prices.some((model) => model.key === key && model.isExpressModel === true)
-    || getExpressVideoPricingDistributionPerSecond(key)?.total != null)
-    .map((value) => ({ value }));
-}
-
-// Use the same express keys, exposed inference options, and runtime deployment
-// policy as /video/supported_models. The form cannot save a Studio-only model.
-export function getCreateDefaultModelValues() {
-  const values = (options) => filterModelsForDeploymentAvailability(options).map((option) => option.value);
-  return {
-    inferenceModel: values(INFERENCE_MODEL_OPTIONS.filter((option) => option.exposeInCatalog !== false)),
-    imageModel: values(expressOptions(IMAGE_MODEL_PRICES, TEXT_TO_VIDEO_IMAGE_MODEL_KEYS)),
-    videoModel: values(expressOptions(VIDEO_MODEL_PRICES, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS)),
-  };
-}
 
 export function validateCreateDefaults(payload, user = {}, available = getCreateDefaultModelValues()) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw invalid('createDefaults must be an object.');
@@ -77,10 +58,18 @@ export async function getUserCreateDefaults(userId) {
 }
 
 export async function updateUserCreateDefaults(userId, payload) {
-  const user = await findUser(userId);
-  // Validate the entire merged result before mutating the document or saving.
-  const createDefaults = validateCreateDefaults(payload, user);
-  user.createDefaults = createDefaults;
-  await user.save();
-  return resolveCreateDefaults(user);
+  // Two controls may save concurrently. Revalidate the merged settings against
+  // the newest preferences if another request changed them after our read.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const user = await findUser(userId);
+    const createDefaults = validateCreateDefaults(payload, user);
+    const previous = Object.fromEntries(FIELDS.map((field) => [
+      `createDefaults.${field}`, user.createDefaults?.[field] ?? null,
+    ]));
+    const updated = await User.findOneAndUpdate(
+      { _id: userId, ...previous }, { $set: { createDefaults } }, { new: true, runValidators: true },
+    );
+    if (updated) return resolveCreateDefaults(updated);
+  }
+  throw Object.assign(new Error('Create defaults changed during the update. Please retry.'), { status: 409 });
 }

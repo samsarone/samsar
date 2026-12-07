@@ -1554,7 +1554,7 @@ export default function QuickEditor() {
                 </div>
 
                 {/* Image Model */}
-                <div className='block p-2'>
+                <div data-help-target="quick-image-model" className='block p-2'>
                   <label className="whitespace-nowrap block text-xs text-left pl-2 pb-1">{uiText("Image Model:")}</label>
                   <SingleSelect
                     value={selectedImageModel}
@@ -1732,7 +1732,7 @@ export default function QuickEditor() {
                   </div>
 
                   {/* Duration */}
-                  <div>
+                  <div data-help-target="quick-duration">
                     <label className="whitespace-nowrap block text-xs text-left pl-2 pb-1">{uiText("Duration/Scene:")}</label>
                     <SingleSelect
                       value={duration}
@@ -2002,6 +2002,7 @@ export default function QuickEditor() {
               className={`w-full ${bgGray1Color} ${textColor} p-4 rounded mx-auto`}
               placeholder={uiText("Type your narrative here. One line per scene. Do not enter prompts, just the narrative text.")}
               name="promptList"
+              data-help-target="quick-narrative"
               value={promptList}
               onChange={handlePromptListChange}
             />

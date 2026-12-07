@@ -22,6 +22,7 @@ vi.mock('../../src/hooks/useDeploymentModelAvailability.js', () => ({ useDeploym
 vi.mock('../../src/hooks/useInferenceModelAvailability.js', () => ({ useInferenceModelAvailability: () => ({ isLoading: false }) }));
 vi.mock('../../src/components/oneshot_editor/OneshotEditorContainer.jsx', () => ({ preloadOneshotEditor: vi.fn().mockResolvedValue(undefined) }));
 
+const posterUrl = new URL('/images/splash/samsar-worlds-960.webp', window.location.origin).href;
 const nativeFetch = window.fetch;
 let feedRequests;
 let cursorReady;
@@ -29,34 +30,12 @@ function videos(start, count) {
   return Array.from({ length: count }, (_, index) => ({
     id: `video-${start + index}`, title: `Published video ${start + index}`,
     videoUrl: new URL(clipUrl, window.location.href).href,
-    splashImage: new URL('/q2.png', window.location.origin).href,
+    splashImage: posterUrl,
     aspectRatio: ['16:9', '9:16', '1:1', '4:3'][index % 4],
     originalPrompt: 'A quiet city waking up in soft morning light.',
-    inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4', sessionLanguage: 'en',
+    inferenceModel: index % 2 ? 'other-text' : 'claude-fable-5.2', imageModel: index % 2 ? 'other-image' : 'GPTIMAGE2.5',
+    videoModel: 'HAPPYHORSEI2V', sessionLanguage: index % 2 ? 'ja' : 'en',
   }));
-}
-
-function expectPackedSlide(slide) {
-  const frame = slide.getBoundingClientRect();
-  const tiles = Array.from(slide.querySelectorAll('button'), (card) => card.getBoundingClientRect());
-
-  // Inflate every tile by half a gutter on each side. In a packed mosaic these
-  // rectangles meet without overlapping and exactly cover the expanded slide.
-  let gutter = Infinity;
-  for (const [index, tile] of tiles.entries()) {
-    expect(tile.left).toBeGreaterThanOrEqual(frame.left - 0.5);
-    expect(tile.top).toBeGreaterThanOrEqual(frame.top - 0.5);
-    expect(tile.right).toBeLessThanOrEqual(frame.right + 0.5);
-    expect(tile.bottom).toBeLessThanOrEqual(frame.bottom + 0.5);
-    for (const other of tiles.slice(index + 1)) {
-      const separation = Math.max(tile.left - other.right, other.left - tile.right, tile.top - other.bottom, other.top - tile.bottom);
-      gutter = Math.min(gutter, separation);
-    }
-  }
-  expect(gutter).toBeGreaterThan(0);
-  const tileArea = tiles.reduce((sum, tile) => sum + (tile.width + gutter) * (tile.height + gutter), 0);
-  const frameArea = (frame.width + gutter) * (frame.height + gutter);
-  expect(tileArea / frameArea).toBeCloseTo(1, 2);
 }
 
 function mount(theme) {
@@ -102,9 +81,9 @@ for (const theme of ['light', 'dark']) {
       const feed = new URL(feedRequests[0], window.location.origin);
       expect(feed.pathname).toBe('/api/publication');
       expect(Object.fromEntries(feed.searchParams)).toEqual({
-        limit: '32', inferenceModel: 'claude-opus-5.5', videoModel: 'KLINGIMGTOVID4', language: 'en',
+        limit: '32', sort: 'recommended', videoModel: 'HAPPYHORSEI2V',
       });
-      await expect.element(page.getByText('Claude Opus 5.5 · Kling 4 Img2Vid · English')).toBeVisible();
+      await expect.element(page.getByText('Happy Horse 1.1 I2V', { exact: true })).toBeVisible();
       expect(view.container.querySelectorAll('video')).toHaveLength(0);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
       const heading = page.getByRole('heading', { name: 'Made with Samsar', exact: true }).element();
@@ -120,6 +99,20 @@ for (const theme of ['light', 'dark']) {
       }
       const carousel = page.getByRole('group', { name: 'Published videos', exact: true }).element();
       expect([...carousel.querySelectorAll('img')].every((img) => img.getAttribute('loading') === 'lazy')).toBe(true);
+      const info = page.getByRole('button', { name: 'Generation details for Published video 2', exact: true });
+      if (width === 1280) await info.hover();
+      else await info.click();
+      const tooltip = page.getByRole('tooltip');
+      await expect.element(tooltip).toBeVisible();
+      await expect.element(tooltip).toHaveTextContent('9:16');
+      await expect.element(tooltip).toHaveTextContent('other-image');
+      await expect.element(tooltip).toHaveTextContent('other-text');
+      const tipBounds = tooltip.element().getBoundingClientRect();
+      expect(tipBounds.left).toBeGreaterThanOrEqual(0);
+      expect(tipBounds.right).toBeLessThanOrEqual(width);
+      expect(view.container.querySelector('video')).toBeNull();
+      await userEvent.keyboard('{Escape}');
+      await expect.element(tooltip).not.toBeInTheDocument();
       firstCard.element().scrollIntoView({ block: 'center' });
       await waitFor(() => expect(firstCard.element().getBoundingClientRect().top).toBeLessThan(height));
       await page.screenshot({ path: `test-results/create-mosaic-${theme}-${width}.png` });
@@ -127,7 +120,7 @@ for (const theme of ['light', 'dark']) {
       const dialog = page.getByRole('dialog');
       await expect.element(dialog).toBeVisible();
       await expect.element(dialog).toHaveTextContent('A quiet city waking up');
-      await expect.element(dialog).toHaveTextContent('Claude Opus 5.5');
+      await expect.element(dialog).toHaveTextContent('Claude Fable 5.2');
       await expect.element(dialog).toHaveTextContent('GPTImage 2.6');
       const video = document.querySelector('video');
       await waitFor(() => expect(video.readyState).toBeGreaterThanOrEqual(2));
@@ -147,78 +140,98 @@ for (const theme of ['light', 'dark']) {
   }
 }
 
-it.each([[375, 8], [820, 12], [1280, 16]])('packs the mosaic at %i px edge-to-edge with %i videos', async (width, pageSize) => {
-  await page.viewport(width, 850);
-  const view = mount('light');
-  await expect.element(page.getByRole('button', { name: 'Play Published video 1', exact: true })).toBeVisible();
-  const slide = view.container.querySelector('[data-gallery-slide="0"]');
-  const cards = [...slide.querySelectorAll('button')];
-  expect(cards).toHaveLength(pageSize);
-  // Packing may reorder publications within a slide, but every one stays visible.
-  const expected = new Map(videos(1, pageSize).map((video) => {
-    const [w, h] = video.aspectRatio.split(':').map(Number);
-    return [`Play ${video.title}`, w / h];
-  }));
-  const titles = cards.map((card) => card.getAttribute('aria-label'));
-  expect([...titles].sort()).toEqual([...expected.keys()].sort());
-  for (const card of cards) {
-    const bounds = card.getBoundingClientRect();
-    expect(bounds.width / bounds.height).toBeCloseTo(expected.get(card.getAttribute('aria-label')), 2);
-  }
-  await waitFor(() => expectPackedSlide(slide));
-  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-});
-
-it.each([[820, 8], [1280, 16]])('keeps the visible slide stable when another cursor arrives at %i px', async (width, lastSlideCount) => {
+it.each([375, 820, 1280])('displays large video cards and automatically appends a cursor on vertical scroll at %i px', async (width) => {
   await page.viewport(width, 800);
   let releaseCursor;
   cursorReady = new Promise((resolve) => { releaseCursor = resolve; });
   mount('light');
-  const firstCard = page.getByRole('button', { name: 'Play Published video 1', exact: true });
-  await expect.element(firstCard).toBeVisible();
-  const carousel = page.getByRole('group', { name: 'Published videos', exact: true }).element();
-  const initialSlides = [...carousel.querySelectorAll('[data-gallery-slide]')];
-  const visibleSlide = initialSlides.at(-1);
-  const next = page.getByRole('button', { name: 'Next videos', exact: true });
-  next.element().scrollIntoView({ block: 'center' });
-  for (const slide of initialSlides.slice(1)) {
-    expect(feedRequests).toHaveLength(1);
-    await next.click();
-    await waitFor(() => expect(Math.abs(carousel.scrollLeft - slide.offsetLeft)).toBeLessThan(2));
-  }
+  const first = page.getByRole('button', { name: 'Play Published video 1', exact: true });
+  await expect.element(first).toBeVisible();
+  const grid = page.getByRole('group', { name: 'Published videos', exact: true }).element();
+  const cards = [...grid.querySelectorAll('.create-publication-card')];
+  expect(cards).toHaveLength(32);
+  if (width < 640) await waitFor(() => expect(Math.min(...cards.map((card) => card.getBoundingClientRect().width))).toBeGreaterThan(145));
+  expect(cards[0].getBoundingClientRect().width).toBeGreaterThan(width < 640 ? 255 : 245);
+  expect(cards.at(-1).getBoundingClientRect().top).toBeGreaterThan(800);
+  expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  expect(feedRequests).toHaveLength(1);
+  expect(document.querySelector('[aria-roledescription="slide"]')).toBeNull();
+  await expect.element(page.getByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  cards.at(-1).scrollIntoView({ block: 'end' });
   await waitFor(() => expect(feedRequests).toHaveLength(2));
   expect(feedRequests[1]).toContain('cursor=page-two');
-  const originalCards = [...visibleSlide.querySelectorAll('button')];
-  expect(originalCards).toHaveLength(lastSlideCount);
-  function positions() {
-    const frame = visibleSlide.getBoundingClientRect();
-    return originalCards.map((card) => {
-      const rect = card.getBoundingClientRect();
-      return [rect.left - frame.left, rect.top - frame.top, rect.width, rect.height];
-    });
-  }
-  const originalPositions = positions();
+  const lastTile = cards.at(-1).parentElement;
+  const lastCardTop = lastTile.getBoundingClientRect().top;
   releaseCursor();
-  const finalCard = page.getByRole('button', { name: 'Play Published video 33', exact: true });
-  await expect.element(finalCard).toBeInTheDocument();
-  expect(Math.abs(carousel.scrollLeft - visibleSlide.offsetLeft)).toBeLessThan(2);
-  const currentCards = [...visibleSlide.querySelectorAll('button')];
-  expect(currentCards).toHaveLength(originalCards.length);
-  currentCards.forEach((card, index) => expect(card).toBe(originalCards[index]));
-  for (const [index, position] of positions().entries()) {
-    position.forEach((value, coordinate) => expect(value).toBeCloseTo(originalPositions[index][coordinate], 0));
-  }
-  const lastSlide = finalCard.element().closest('[data-gallery-slide]');
-  expect(lastSlide.querySelectorAll('button')).toHaveLength(1);
-  const portrait = finalCard.element().getBoundingClientRect();
-  expect(portrait.width / portrait.height).toBeCloseTo(9 / 16, 2);
-  expect(portrait.width).toBeLessThan(lastSlide.clientWidth / 2);
-  expect(portrait.height).toBeLessThanOrEqual(initialSlides[0].clientHeight);
+  const next = page.getByRole('button', { name: 'Play Published video 33', exact: true });
+  await expect.element(next).toBeInTheDocument();
+  expect(grid.querySelector('button')).toBe(cards[0]);
+  expect(lastTile.getBoundingClientRect().top).toBeCloseTo(lastCardTop, 0);
+  expect(next.element().getBoundingClientRect().top).toBeGreaterThan(lastCardTop);
   expect(document.querySelectorAll('video')).toHaveLength(0);
-  carousel.focus();
-  await userEvent.keyboard('{Home}');
-  await waitFor(() => expect(carousel.scrollLeft).toBeLessThan(2), { timeout: 2000 });
-  await expect.element(page.getByRole('button', { name: 'Previous videos', exact: true })).toBeDisabled();
+});
+
+it.each([375, 1280])('shows a prominent single portrait with keyboard-accessible generation details at %i px', async (width) => {
+  await page.viewport(width, 800);
+  window.fetch.mockImplementation((input, options) => {
+    if (!String(input).includes('/publication?')) return nativeFetch.call(window, input, options);
+    feedRequests.push(String(input));
+    const items = [{ ...videos(1, 1)[0], aspectRatio: '9:16' }];
+    return Promise.resolve(new Response(JSON.stringify({ items, hasMore: false })));
+  });
+  mount('light');
+  const card = page.getByRole('button', { name: 'Play Published video 1', exact: true });
+  await expect.element(card).toBeVisible();
+  const image = card.element().querySelector('img');
+  const frame = image.getBoundingClientRect();
+  expect(Math.min(frame.height * 9 / 16, frame.width)).toBeGreaterThan(width < 640 ? 165 : 230);
+  expect(getComputedStyle(image).objectFit).toBe('contain');
+  card.element().focus();
+  await userEvent.keyboard('{Tab}');
+  const info = page.getByRole('button', { name: 'Generation details for Published video 1', exact: true });
+  await expect.element(info).toHaveFocus();
+  await expect.element(page.getByRole('tooltip')).toHaveTextContent('9:16');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  expect(feedRequests).toHaveLength(1);
+  expect(document.querySelectorAll('[aria-label="Play Published video 1"]')).toHaveLength(1);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+});
+
+it.each([1, 2])('keeps a visible shimmer until the thumbnail is decoded for a feed of %i', async (count) => {
+  await page.viewport(900, 800);
+  let finishDecode;
+  const decoding = new Promise(resolve => { finishDecode = resolve; });
+  const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockImplementation(() => decoding);
+  window.fetch.mockImplementation(async (input, options) => {
+    if (!String(input).includes('/publication?')) return nativeFetch.call(window, input, options);
+    return Response.json({ items: videos(1, count), hasMore: false });
+  });
+  try {
+    mount('dark');
+    const button = page.getByRole('button', { name: 'Play Published video 1', exact: true });
+    await expect.element(button).toBeVisible();
+    const card = button.element();
+    card.scrollIntoView({ block: 'center' });
+    const thumb = card.querySelector('.create-publication-thumbnail');
+    const placeholder = thumb.querySelector('.create-publication-placeholder');
+    const rect = thumb.getBoundingClientRect();
+    await waitFor(() => expect(decode).toHaveBeenCalled());
+    expect(thumb.dataset.state).toBe('loading');
+    expect(getComputedStyle(placeholder).visibility).toBe('visible');
+    expect(getComputedStyle(placeholder, '::after').animationName).toBe('create-gallery-shimmer');
+    expect(placeholder.getBoundingClientRect().width).toBe(rect.width);
+    expect(placeholder.getBoundingClientRect().height).toBe(rect.height);
+    finishDecode();
+    await waitFor(() => expect(getComputedStyle(placeholder).visibility).toBe('hidden'));
+    expect(thumb.dataset.state).toBe('ready');
+    expect(thumb.getBoundingClientRect().width).toBe(rect.width);
+    expect(thumb.getBoundingClientRect().height).toBe(rect.height);
+  } finally {
+    finishDecode();
+    decode.mockRestore();
+  }
 });
 
 it('shows a responsive skeleton during a slow feed without blocking the composer', async () => {
@@ -258,11 +271,13 @@ for (const scenario of ['empty', 'hidden-only', 'missing endpoint', 'network fai
     const prompt = page.getByRole('textbox', { name: 'Describe your video', exact: true });
     await prompt.fill('A story to create without gallery content');
     await waitFor(() => expect(feedRequests).toHaveLength(1));
+    expect(new URL(feedRequests[0], window.location.origin).search).toBe('?limit=32&sort=recommended&videoModel=HAPPYHORSEI2V');
     await expect.element(page.getByRole('button', { name: 'Create video', exact: true })).toBeEnabled();
     await expect.element(page.getByRole('heading', { name: 'Made with Samsar', exact: true })).not.toBeInTheDocument();
     expect(view.container.querySelector('[aria-roledescription="carousel"]')).toBeNull();
     expect(view.container.querySelectorAll('video')).toHaveLength(0);
-    expect(view.container.querySelectorAll('img:not(picture[aria-hidden="true"] > img)')).toHaveLength(0);
+    await expect.element(page.getByRole('group', { name: 'Published videos', exact: true })).not.toBeInTheDocument();
+    expect([...view.container.querySelectorAll('img')].some(image => image.src === posterUrl)).toBe(false);
     expect(view.container.textContent).not.toContain('Loading videos...');
     expect(view.container.textContent).not.toContain('Unable to load videos.');
     expect(view.container.textContent).not.toContain('No published videos yet.');

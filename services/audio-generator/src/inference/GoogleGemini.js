@@ -31,7 +31,7 @@ function resolveGeminiLocation() {
 
 function resolveGeminiModel(model) {
   return (
-    normalizeString(getProviderModelForInferenceModel(model)) ||
+    normalizeString(getProviderModelForInferenceModel(model || DEFAULT_GEMINI_4_CARBON_VERTEX_MODEL)) ||
     normalizeString(process.env.GOOGLE_GEMINI_4_CARBON_MODEL) ||
     normalizeString(process.env.GOOGLE_GEMINI_4_ARGON_MODEL) ||
     normalizeString(process.env.GOOGLE_GEMINI_PRO_MODEL) ||

@@ -62,6 +62,7 @@ function harness({ standalone = false } = {}) {
     getSystemPrompt: () => ({ role: 'system', content: 'System' }),
     isStandaloneEdition: () => standalone,
     isGeminiInferenceModel: () => false, isKimiK3InferenceModel: () => false,
+    getAvailableDefaultInferenceModel: () => 'gpt-6.2-astra',
     normalizeInferenceModel: () => 'gpt-6.2-astra', console: { error() {} },
   });
   context.AssistantWorkspace = context.VideoSession;
@@ -295,17 +296,20 @@ test('streamed completion and a ledger retry keep one final reply and one debit'
 });
 
 
-test('contextual streamed workspace calls retain one provider invocation and one charge', async () => {
+for (const [page, view, query, expectedPrompt] of [
+  ['audio', 'join', 'Join audio clips', /Audio Studio/],
+  ['create', 'compose', 'Help refine the story', /on the Create page/],
+]) test(`a streamed ${page} workspace call invokes and charges once`, async () => {
   const h = harness();
-  h.state.jobs[0].assistantContext = { version: 1, page: 'audio', view: 'join' };
+  h.state.jobs[0].assistantContext = { version: 1, page, view };
   h.state.jobs[0].sessionStore = 'workspace';
-  h.state.jobs[0].query = 'Join audio clips';
+  h.state.jobs[0].query = query;
   h.state.jobs[0].stream = true;
   let captured;
   const original = h.context.sendAssistantCompletionRequest;
   h.context.sendAssistantCompletionRequest = async (messages, ...args) => { captured = messages; return original(messages, ...args); };
   await h.processPending();
-  assert.match(captured[0].content, /Audio Studio/);
+  assert.match(captured[0].content, expectedPrompt);
   assert.equal(h.state.providerCalls, 1);
   assert.equal(h.account.debits, 1);
   assert.equal(h.state.deliveries, 1);

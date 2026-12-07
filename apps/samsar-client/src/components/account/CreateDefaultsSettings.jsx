@@ -114,7 +114,7 @@ export default function CreateDefaultsSettings() {
       const next = resolveCreateDefaults({ createDefaults: data.createDefaults });
       setSaved(next);
       setDefaults(next);
-      setUser?.({ ...latestUserRef.current, createDefaults: next });
+      setUser?.({ ...latestUserRef.current, createDefaults: next, hasSavedCreateDefaults: true });
       setStatus(uiText('Create defaults saved. New videos will use these settings.'));
     } catch (failure) {
       if (latestUserRef.current?._id === userId) {

@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from '../inference/SamsarExternalInferenceAdapter.js';
 import { Schema, model } from 'mongoose';
 
 const CustomAdapters = new Schema({
@@ -18,7 +19,7 @@ const CustomAdapters = new Schema({
 }, { _id: false, strict: false });
 
 const userSchema = new Schema({
-  selectedInferenceModel: { type: String, default: 'gpt-6.2-astra' },
+  selectedInferenceModel: { type: String, default: getAvailableDefaultInferenceModel },
   selectedInferenceEffort: { type: String, enum: ['high', 'xhigh'], default: 'high' },
   selectedInferenceModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },
   selectedAssistantModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' },

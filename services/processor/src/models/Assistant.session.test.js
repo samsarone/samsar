@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_USER_INFERENCE_MODEL, normalizeSupportedInferenceModel } from '../consts/InferenceModels.js';
+import { getDefaultUserInferenceModel, normalizeSupportedInferenceModel } from '../consts/InferenceModels.js';
 
 const source = fs.readFileSync(new URL('./Assistant.js', import.meta.url), 'utf8')
   .replace(/^import\s[\s\S]*?;[^\n]*$/gm, '').replace(/export /g, '');
@@ -61,12 +61,12 @@ function harness() {
       state.cleanedReceipts++;
     } },
     User: { findOne: async () => ({ generationCredits: 10 }) },
-    DEFAULT_USER_INFERENCE_MODEL, normalizeSupportedInferenceModel, shouldBypassGenerationCredits: () => false,
+    getDefaultUserInferenceModel, normalizeSupportedInferenceModel, shouldBypassGenerationCredits: () => false,
     isSceneActionsCommand: () => false, hat: () => 'new-query', console,
   });
   context.AssistantWorkspace = context.VideoSession;
   context.assertAssistantWorkspaceAccess = async (userId, payload) => {
-    if (userId !== 'owner' || payload.workspace !== 'audio') throw Object.assign(new Error('Not editable'), { status: 404 });
+    if (userId !== 'owner' || !['audio', 'create'].includes(payload.workspace)) throw Object.assign(new Error('Not editable'), { status: 404 });
     return structuredClone(session);
   };
   vm.runInContext(source, context);
@@ -74,8 +74,8 @@ function harness() {
     submit: () => context.createAssistantQueryRequest('owner', { id, query: 'Hello' }) };
 }
 
-for (const workspace of [undefined, 'audio']) {
-  test(`${workspace || 'video'} assistant defaults missing preferences to Opus independently of inference`, async () => {
+for (const workspace of [undefined, 'audio', 'create']) {
+  test(`${workspace || 'video'} assistant defaults missing preferences to Fable independently of inference`, async () => {
     for (const selectedAssistantModel of [undefined, null, '', '   ']) {
       const h = harness();
       h.context.User.findOne = async () => ({
@@ -86,8 +86,8 @@ for (const workspace of [undefined, 'audio']) {
       const request = await h.context.createAssistantQueryRequest('owner', {
         id, query: 'Hello', ...(workspace ? { workspace } : {}),
       });
-      assert.equal(request.inferenceModel, 'claude-opus-5.5');
-      assert.equal(h.session.sessionMessages.at(-1).assistantRequest.inferenceModel, 'claude-opus-5.5');
+      assert.equal(request.inferenceModel, 'claude-fable-5.2');
+      assert.equal(h.session.sessionMessages.at(-1).assistantRequest.inferenceModel, 'claude-fable-5.2');
     }
   });
 
@@ -232,4 +232,19 @@ test('audio workspace uses the same queue and clear semantics with explicit stor
   const cleared = await h.context.resetAssistantSessionMessages('owner', { id, workspace: 'audio' });
   assert.equal(cleared.sessionDetails.sessionMessages.length, 0);
   assert.deepEqual(h.session.layers, ['existing-layer']);
+});
+
+test('Create workspace queues current composer settings, scopes stream access and clears its history', async () => {
+  const h = harness();
+  const expected = { version: 1, page: 'create', view: 'compose', locale: 'ja', draft: 'A botanist at sea',
+    selectedModel: 'claude-fable-5.2', selectedImageModel: 'GPTIMAGE2.5', selectedVideoModel: 'HAPPYHORSEI2V',
+    aspectRatio: '16:9', duration: 60, language: 'th' };
+  const queued = await h.context.createAssistantQueryRequest('owner', { id, workspace: 'create', query: 'Refine this',
+    stream: true, assistantContext: { ...expected, unrelated: 'discard' } });
+  assert.equal(queued.sessionStore, 'workspace');
+  assert.equal(queued.stream, true);
+  assert.deepEqual(queued.assistantContext, expected);
+  await assert.rejects(h.context.getAssistantStreamSnapshot('other', { id, workspace: 'create' }), { status: 404 });
+  const clear = await h.context.resetAssistantSessionMessages('owner', { id, workspace: 'create' });
+  assert.equal(clear.sessionDetails.sessionMessages.length, 0);
 });

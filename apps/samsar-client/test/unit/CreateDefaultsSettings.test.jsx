@@ -69,7 +69,7 @@ it('persists models and render settings then updates the shared profile', async 
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
   const expected = { inferenceModel: 'gpt-6.2-astra', imageModel: 'SEEDREAM', videoModel: 'RUNWAYML', duration: 60, aspectRatio: '9:16', inferenceEffort: 'xhigh', enableSubtitles: true };
   await waitFor(() => expect(axios.put).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/users/create_defaults'), { createDefaults: expected }, { headers: { Authorization: 'Bearer test' } }));
-  expect(fixture.setUser).toHaveBeenCalledExactlyOnceWith({ ...fixture.user, createDefaults: expected });
+  expect(fixture.setUser).toHaveBeenCalledExactlyOnceWith({ ...fixture.user, createDefaults: expected, hasSavedCreateDefaults: true });
   expect(screen.getByRole('status')).toHaveTextContent('Create defaults saved.');
   expect(screen.getByRole('button', { name: 'Save defaults' })).toBeDisabled();
 });

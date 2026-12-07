@@ -4,7 +4,7 @@ import { zodResponseFormat } from "openai/helpers/zod";
 
 import { createCompatibleChatCompletion } from "../../../ai_utils/OpenAICompat.js";
 import { getModelForUserInferenceModel } from "../../utils/ModelUtils.js";
-import { getReasoningEffortForInferenceModel } from "../../../../consts/InferenceModels.js";
+import { getDefaultUserInferenceModel, getReasoningEffortForInferenceModel } from "../../../../consts/InferenceModels.js";
 
 const API_KEY = process.env.OPENAI_API_KEY;
 const openai = new OpenAI({ apiKey: API_KEY || '' });
@@ -306,7 +306,7 @@ export async function buildExpressCtaTextPayload({
   imageDescriptionList = [],
   imageListPayload = [],
   scenes = [],
-  inferenceModel = "gpt-6.2-astra",
+  inferenceModel = getDefaultUserInferenceModel(),
 } = {}) {
   const normalizedCtaUrl = typeof ctaUrl === "string" ? ctaUrl.trim() : "";
   const sceneCount = Array.isArray(scenes) && scenes.length

@@ -357,7 +357,7 @@ export default function OverlayPromptGenerateVideo(props) {
   return (
     <div className="flex h-full min-h-full w-full flex-col gap-2 pb-0.5">
       <div className={`shrink-0 ${fieldLayoutClassName}`}>
-        <div className={controlGroupClassName}>
+        <div data-help-target={hasAvailableModels ? 'studio-video-model' : undefined} className={controlGroupClassName}>
           <div className={`${fieldLabelClassName} flex items-center gap-1`}>
             <span>{uiText("Model")}</span>
             <a
@@ -408,6 +408,7 @@ export default function OverlayPromptGenerateVideo(props) {
           <div className={controlGroupClassName}>
             <div className={fieldLabelClassName}>{uiText("Duration")}</div>
             <select
+              data-help-target="studio-video-duration"
               onChange={handleDurationChange}
               className={`${selectShell} w-full rounded-md px-2.5 py-2`}
               value={selectedDuration || ""}

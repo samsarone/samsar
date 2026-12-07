@@ -17,6 +17,8 @@ import {
   createSamsarExternalChatCompletion,
   runInferenceWithConfiguredAdapters,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './SamsarExternalInferenceAdapter.js';
 import { normalizeProviderMediaUrl } from '../AWS.js';
 import { normalizeProviderMediaPayload } from './ProviderMediaPayload.js';
@@ -94,7 +96,7 @@ async function dispatchAssistantMessageRequest(request, provider = '') {
 
 export async function getAlternateVideoPrompt(
   prompt,
-  userInferenceModel = process.env.USER_INFERENCE_MODEL || process.env.DEFAULT_USER_INFERENCE_MODEL || 'gpt-6.2-astra',
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   selectedInferenceModelAuthorization = '',
 ) {
 
@@ -138,10 +140,10 @@ export async function getAlternateVideoPrompt(
 
 export async function sendAssistantMessageRequest(
   messageList,
-  userInferenceModel = process.env.USER_INFERENCE_MODEL || process.env.DEFAULT_USER_INFERENCE_MODEL || 'gpt-6.2-astra',
+  requestedModel,
   selectedInferenceModelAuthorization = '',
 ) {
-
+  const userInferenceModel = requestedModel || getRequiredDefaultInferenceModel();
   try {
     const normalizedInferenceModel = normalizeInferenceModel(userInferenceModel);
     const isGeminiModel = isGeminiInferenceModel(userInferenceModel) ||

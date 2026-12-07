@@ -151,6 +151,7 @@ apps/samsar-client/public/*
 !apps/samsar-client/public/favicon.ico
 !apps/samsar-client/public/images/
 apps/samsar-client/public/images/*
+!apps/samsar-client/public/images/samsar-3d.webp
 !apps/samsar-client/public/images/splash/
 apps/samsar-client/public/images/splash/*
 !apps/samsar-client/public/images/splash/samsar-worlds-1600.jpg

@@ -71,6 +71,12 @@ function isTruthyEnv(value) {
   return ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
 }
 
+function isSamsarInferenceDisabled() {
+  return ['0', 'false', 'no', 'off'].includes(
+    String(process.env.SAMSAR_EXTERNAL_INFERENCE_ENABLED || '').trim().toLowerCase(),
+  );
+}
+
 function readRuntimeGenBlazeModelMappings(env = process.env) {
   if (!isTruthyEnv(env.SAMSAR_GENBLAZE_ENABLED)) {
     return {};
@@ -318,7 +324,7 @@ function hasGoogleInferenceCredential() {
 
 function mergeRuntimeInferenceProviderSelections(availability) {
   const hasOpenRouter = hasEnvCredential('OPENROUTER_API_KEY');
-  const hasSamsar = hasEnvCredential('SAMSAR_API_KEY');
+  const samsarDisabled = isSamsarInferenceDisabled();
   const gmiCloudModelMappings = readRuntimeGenBlazeModelMappings();
   const priorities = {
     'gpt-6.2-astra': ['openai', 'gmicloud', 'samsar', 'openrouter'],
@@ -342,16 +348,19 @@ function mergeRuntimeInferenceProviderSelections(availability) {
     ),
     openrouter: hasOpenRouter,
     kimi: hasEnvCredential('KIMI_K3_API_KEY'),
-    samsar: hasSamsar,
+    samsar: !samsarDisabled && hasEnvCredential('SAMSAR_API_KEY'),
   };
+  const catalogProviders = new Set(availability.providers.map(normalizeDeploymentProvider));
+  const isEnabled = (provider) => !samsarDisabled || normalizeDeploymentProvider(provider) !== 'samsar';
 
-  for (const [model, providerPriority] of Object.entries(priorities)) {
+  for (const [model, canonicalPriority] of Object.entries(priorities)) {
+    const providerPriority = canonicalPriority.filter(isEnabled);
     const configuredPriority = normalizeStringList(
       availability.modelProviderPriority?.[model],
-    );
+    ).filter(isEnabled);
     const configuredDefaultPriority = normalizeStringList(
       availability.defaultModelProviderPriority?.[model],
-    );
+    ).filter(isEnabled);
     // Persisted availability may contain the previous Samsar-before-GMICloud
     // default. Rebase GMICloud-capable inference models onto the current
     // hierarchy; the separate user preference file is applied afterwards and
@@ -376,11 +385,30 @@ function mergeRuntimeInferenceProviderSelections(availability) {
         ...providerPriority.filter((provider) => !configuredDefaultPriority.includes(provider)),
       ];
     availability.defaultModelProviderPriority[model] = defaultPriority;
-    const provider = effectivePriority.find((candidate) => (
+    let provider = effectivePriority.find((candidate) => (
       candidate === 'gmicloud'
         ? hasRuntimeGenBlazeInferenceModel(gmiCloudModelMappings, model)
         : configured[candidate]
     ));
+    // A saved catalog can still name Samsar after external inference has been
+    // disabled. Preserve any supported non-Samsar route reported by that catalog.
+    if (!provider && samsarDisabled) {
+      const savedProvider = normalizeDeploymentProvider(findModelProvider(availability.modelProviders, model));
+      if (savedProvider === 'samsar' || (!savedProvider && catalogProviders.has('samsar'))) {
+        provider = effectivePriority.find((candidate) => (
+          providerPriority.includes(candidate) && candidate !== 'gmicloud' &&
+          catalogProviders.has(normalizeDeploymentProvider(candidate))
+        ));
+        if (!provider) {
+          const normalizedModel = normalizeDeploymentModel(model);
+          availability.models = availability.models.filter((value) => normalizeDeploymentModel(value) !== normalizedModel);
+          delete availability.modelProviders[model];
+        }
+      }
+      if (availability.modelProviderPriority[model]) {
+        availability.modelProviderPriority[model] = configuredPriority;
+      }
+    }
     if (!provider) continue;
     availability.modelProviders[model] = provider;
     availability.modelProviderPriority[model] = effectivePriority;
@@ -666,8 +694,12 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
 
   if (hasEnvCredential('SAMSAR_API_KEY')) {
     appendUnique(merged.providers, ['samsar']);
-    appendUnique(merged.models, ['gpt-6.2-astra', 'gpt-6.1-sol', 'claude-opus-5.5', 'claude-fable-5.2', 'gemini-4-carbon', 'gemini-4-neon', 'QWEN3.8', 'KIMIK3', 'HAPPYHORSEI2V', 'WAN2.7PRO', 'KLINGIMAGE4']);
-    appendUnique(merged.actions, ['chat', 'assistant', 'image', 'video']);
+    if (!isSamsarInferenceDisabled()) {
+      appendUnique(merged.models, ['gpt-6.2-astra', 'gpt-6.1-sol', 'claude-opus-5.5', 'claude-fable-5.2', 'gemini-4-carbon', 'gemini-4-neon', 'QWEN3.8', 'KIMIK3']);
+      appendUnique(merged.actions, ['chat', 'assistant']);
+    }
+    appendUnique(merged.models, ['HAPPYHORSEI2V', 'WAN2.7PRO', 'KLINGIMAGE4']);
+    appendUnique(merged.actions, ['image', 'video']);
     if (exposeStandaloneProviderCapabilities) {
       appendUnique(merged.models, ['GPTIMAGE2.5', 'VEO3.1I2V']);
     }
@@ -736,6 +768,7 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
       delete merged.modelProviders[model];
     }
   }
+  mergeRuntimeInferenceProviderSelections(merged);
   const inferenceModels = new Set([
     normalizeDeploymentModel('gpt-6.2-astra'),
     normalizeDeploymentModel('claude-opus-5.5'),
@@ -766,8 +799,6 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
       merged.defaultModelProviderPriority[model] = [...klingProviders];
     }
   }
-
-  mergeRuntimeInferenceProviderSelections(merged);
 
   return applyStandaloneModelAdapterPreferences(merged);
 }

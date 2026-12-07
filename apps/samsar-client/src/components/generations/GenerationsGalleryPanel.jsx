@@ -605,6 +605,7 @@ export default function GenerationsGalleryPanel({
                     type="text"
                     value={searchTerm}
                     onChange={(event) => setSearchTerm(event.target.value)}
+                    data-help-target="generation-search"
                     placeholder={uiText("Search prompts, models, projects, and render types")}
                     className="w-full bg-transparent text-sm focus:outline-none"
                   />

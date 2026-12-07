@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel, getRequiredDefaultInferenceModel } from '../inference/SamsarExternalInferenceAdapter.js';
 /********************************************
  * Vision Utils
  ********************************************/
@@ -8,11 +9,9 @@ import VideoSession from "../schema/VideoSession.js";
 import { getAccessibleMediaUrlForProvider } from './MediaReferenceUtils.js';
 import { getCurrentEnvironment } from './Environment.js';
 import {
-  DEFAULT_INFERENCE_MODEL,
   GEMINI_4_CARBON_INFERENCE_MODEL,
   KIMI_K3_INFERENCE_MODEL,
   QWEN_38_INFERENCE_MODEL,
-  getDefaultUserInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -125,7 +124,8 @@ async function resolveVisionImageUrl(remoteImageUrl = '') {
   throw error;
 }
 
-function resolveVisionInferenceModel(userInferenceModel = getDefaultUserInferenceModel()) {
+function resolveVisionInferenceModel(userInferenceModel = getAvailableDefaultInferenceModel()) {
+  if (!userInferenceModel) return '';
   if (isQwenInferenceModel(userInferenceModel)) {
     return QWEN_38_INFERENCE_MODEL;
   }
@@ -134,7 +134,7 @@ function resolveVisionInferenceModel(userInferenceModel = getDefaultUserInferenc
   }
   return isGeminiInferenceModel(userInferenceModel)
     ? GEMINI_4_CARBON_INFERENCE_MODEL
-    : normalizeInferenceModel(userInferenceModel || DEFAULT_INFERENCE_MODEL);
+    : normalizeInferenceModel(userInferenceModel);
 }
 
 function getExternalVisionMaxTokens(inferenceModel, operation) {
@@ -280,7 +280,7 @@ export async function addVisionDescriptionsForLayerImage(
   layerId,
   remoteImageUrl,
   videoMode = 'cinematic',
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   requestedAspectRatio = '',
   imageThemeContext = '',
   inferenceAuthorization,
@@ -307,12 +307,12 @@ export async function addVisionDescriptionsForLayerImage(
 async function getDescriptionForImage(
   activeImageRemoteLink,
   videoMode = 'cinematic',
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   requestedAspectRatio = '',
   imageThemeContext = '',
   inferenceAuthorization,
 ) {
-  const inferenceModel = resolveVisionInferenceModel(userInferenceModel);
+  const inferenceModel = resolveVisionInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
 
   const aspectRatioText = requestedAspectRatio
     ? `Requested aspect ratio/orientation: ${requestedAspectRatio}.`
@@ -431,7 +431,7 @@ export async function assignScoreForTheImage(
   imagePrompt,
   imageDescription,
   videoMode = 'cinematic',
-  userInferenceModel = getDefaultUserInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   requestedAspectRatio = '',
   imageThemeContext = '',
   imageThemeStyle = '',
@@ -520,7 +520,7 @@ Return only a JSON object containing "score", a single integer between 0 and 100
     },
   ];
 
-  const inferenceModel = resolveVisionInferenceModel(userInferenceModel);
+  const inferenceModel = resolveVisionInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
   const inferencePayload = {
     model: inferenceModel,
     externalMaxRetries: 0,

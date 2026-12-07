@@ -139,7 +139,7 @@ export function search(release, question, { page = '', limit = 6 } = {}) {
   if (!weights.size) return [];
   const norm = Math.sqrt(squared);
   for (const [id, value] of weights) weights.set(id, value / norm);
-  const pageTerms = page === 'vidgenie' ? ['vidgenie', 'agent'] : page === 'audio' ? ['audio'] : page === 'image' ? ['image'] : ['studio', 'video'];
+  const pageTerms = ['create', 'vidgenie'].includes(page) ? ['vidgenie', 'agent'] : page === 'audio' ? ['audio'] : page === 'image' ? ['image'] : ['studio', 'video'];
   const ranked = [];
   for (const [i, row] of index.rows.entries()) {
     const chunk = chunks[i];

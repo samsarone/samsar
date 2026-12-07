@@ -1,6 +1,7 @@
 import { translateText as uiText } from '../../utils/localization.js';
 import { resolveLanguageCode } from '../../constants/supportedLanguages.js';
 import { supportsInferenceEffort } from '../../utils/inferenceModelChoices.mjs';
+import { DEFAULT_TEXT_MODEL } from '../../utils/generationDefaults.mjs';
 import { normalizeDeploymentInferenceModelValue } from '../../utils/deploymentProviders.js';
 import { buildSubtitleRegenerationLanguageFields } from '../../utils/subtitleRegenerationLanguage.mjs';
 const OUTRO_CTA_TYPE_QR = 'qr';
@@ -8,7 +9,7 @@ const OUTRO_CTA_TYPE_IMAGE = 'image';
 const hasTextValue = value => typeof value === 'string' && value.trim().length > 0;
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const normalizeInferenceModelKey = value => normalizeDeploymentInferenceModelValue(value) ||
-  (hasTextValue(value) ? value.trim() : 'gpt-6.2-astra');
+  (hasTextValue(value) ? value.trim() : DEFAULT_TEXT_MODEL);
 const normalizeInferenceEffort = value => value === 'xhigh' ? 'xhigh' : 'high';
 function isHttpUrl(value) {
   if (typeof value !== 'string' || !value.trim()) {
@@ -77,11 +78,12 @@ export function buildExpressPostProcessingRequest({ actionKey, id, postProcessin
   confirmAction = (message) => window.confirm(message),
 }) {
   const hasExistingOutro = currentRenderHasOutro;
+  const model = normalizeInferenceModelKey(inferenceModel);
   let endpoint = '';
   let payload = {
     videoSessionId: id,
-    inference_model: normalizeInferenceModelKey(inferenceModel),
-    ...(supportsInferenceEffort(inferenceModel)
+    inference_model: model,
+    ...(supportsInferenceEffort(model)
       ? { effort: normalizeInferenceEffort(inferenceEffort) }
       : {}),
   };

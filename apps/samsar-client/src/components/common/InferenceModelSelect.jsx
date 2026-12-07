@@ -5,6 +5,7 @@ import GeminiModelSelect from './GeminiModelSelect.jsx';
 import InferenceEffortSelect from './InferenceEffortSelect.jsx';
 import { INFERENCE_MODEL_TYPES } from '../../constants/Types.ts';
 import { getInferenceModelFamily } from '../../utils/inferenceModelChoices.mjs';
+import { DEFAULT_TEXT_MODEL } from '../../utils/generationDefaults.mjs';
 
 // Keep provider availability and adapter badges in the existing selector.
 export default function InferenceModelSelect({ options = [], value, onChange, groupByFamily = true, ...props }) {
@@ -77,7 +78,8 @@ export default function InferenceModelSelect({ options = [], value, onChange, gr
         value={families.find((option) => option.value === selectedFamily) || null}
         onChange={(family) => {
           const matching = options.filter((option) => getInferenceModelFamily(option.value) === family?.value);
-          onChange(matching.find((option) => option.value === value?.value) || matching[0] || null);
+          onChange(matching.find((option) => option.value === value?.value)
+            || matching.find((option) => option.value === DEFAULT_TEXT_MODEL) || matching[0] || null);
         }}
       />
       {hasVariants && (

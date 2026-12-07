@@ -405,6 +405,7 @@ export default function MovieGenerator() {
           maxRows={20}
           className="w-full bg-gray-950 text-white pl-4 pt-4 p-2 rounded"
           placeholder={uiText("Enter a topic on which you'd like a story-video.\n          For example: 'A 1 minute long journey through the cosmos' or 'A story in 6 lines on day in the life of a robot'.")}
+          data-help-target="movie-brief"
           name="promptText"
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}

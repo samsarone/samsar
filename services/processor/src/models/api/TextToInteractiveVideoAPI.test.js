@@ -65,7 +65,7 @@ test('normalizes the complete unified payload and requires render model selectio
     video_model: 'COSMOS3SUPERI2V',
     aspect_ratio: '9:16',
   });
-  assert.equal(defaultInferencePayload.inferenceModel, 'gpt-6.2-astra');
+  assert.equal(defaultInferencePayload.inferenceModel, 'claude-fable-5.2');
   assert.equal(defaultInferencePayload.effort, 'high');
   assert.equal(defaultInferencePayload.aspectRatio, '9:16');
 
@@ -227,6 +227,10 @@ test('creates a dedicated branched draft with interactive-video defaults', async
   assert.equal(updates[0].$set.expressGenerationPending, false);
   assert.equal(mappings[0].sessionSubType, 'interactive_video_draft');
   assert.equal(mappings[0].status, 'DRAFT');
+  assert.deepEqual(updates[0].$set.interactiveVideoDraftConfig, {
+    duration: 30, inferenceModel: 'claude-fable-5.2', effort: 'high',
+    imageModel: 'NANOBANANAPRO', videoModel: 'COSMOS3SUPERI2V', numLevels: 2, aspectRatio: '16:9',
+  });
 });
 
 test('resumes the newest pending interactive creator session instead of creating another draft', async (t) => {
@@ -323,7 +327,7 @@ test('validates user input against an owned draft and fills omitted values from 
   assert.deepEqual(result.normalizedPayload, {
     prompt: 'Use the saved interactive defaults.',
     duration: 30,
-    inferenceModel: 'gpt-6.2-astra',
+    inferenceModel: 'claude-fable-5.2',
     effort: 'high',
     imageModel: 'GPTIMAGE2.5',
     videoModel: 'COSMOS3SUPERI2V',

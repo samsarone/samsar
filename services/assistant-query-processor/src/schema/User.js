@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from '../SamsarExternalInferenceAdapter.js';
 
 import { Schema,model } from 'mongoose';
 
@@ -59,11 +60,11 @@ const userSchema = new Schema({
 
   userApiKeys: [UserAPIKey],
 
-  selectedInferenceModel: {type: String, default: 'gpt-6.2-astra'},
+  selectedInferenceModel: {type: String, default: getAvailableDefaultInferenceModel},
   selectedInferenceEffort: { type: String, enum: ['high', 'xhigh'], default: 'high' },
   selectedInferenceModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  selectedAssistantModel: {type: String, default: 'gpt-6.2-astra'},
+  selectedAssistantModel: {type: String, default: getAvailableDefaultInferenceModel},
   selectedAssistantModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
   assistantSystemPrompt: { type: String, default: null },
 

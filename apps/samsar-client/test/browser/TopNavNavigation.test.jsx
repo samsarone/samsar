@@ -40,10 +40,20 @@ function mount(Nav = TopNav, path = '/image/studio/image-1') {
 
 async function expectDestinations() {
   await page.getByRole('button', { name: 'View Projects', exact: true }).click();
-  for (const name of ['Create', 'Studio', 'VidGenie', 'Image Editor', 'Audio Studio', 'View Projects']) {
+  for (const name of ['Create', 'Studio', 'VidGenie', 'View Projects']) {
     await expect.element(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   }
+  for (const name of ['Image Editor', 'Audio Studio']) {
+    await expect.element(page.getByRole('menuitem', { name })).not.toBeInTheDocument();
+  }
   await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+}
+
+async function openMoreActions() {
+  await page.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu', { name: 'More actions' });
+  await expect.element(menu).toBeVisible();
+  expect(menu.element().querySelectorAll('[role="menuitem"]')).toHaveLength(2);
 }
 
 it.each(['light', 'dark'])('navigates across canvases with the same menu in %s mode', async (theme) => {
@@ -53,10 +63,10 @@ it.each(['light', 'dark'])('navigates across canvases with the same menu in %s m
   await expectDestinations();
   await page.getByRole('menuitem', { name: 'Studio', exact: true }).click();
   await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/video');
-  await expectDestinations();
+  await openMoreActions();
   await page.getByRole('menuitem', { name: 'Audio Studio', exact: true }).click();
   await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/audio/studio');
-  await expectDestinations();
+  await openMoreActions();
   await page.getByRole('menuitem', { name: 'Image Editor', exact: true }).click();
   await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/image/studio/image-1');
   await page.getByRole('button', { name: 'New image project', exact: true }).click();
@@ -91,7 +101,11 @@ it('keeps the full menu and project action usable on narrow screens', async () =
   await page.getByRole('button', { name: 'New Studio project', exact: true }).click();
   await expect.element(page.getByRole('dialog', { name: 'Create new session', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expectDestinations();
+  await openMoreActions();
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('button', { name: 'More actions' })).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/image/studio/image-1');
 });
 
 it.each([
@@ -112,7 +126,7 @@ it.each([
   await page.getByRole('menuitem', { name: 'Create', exact: true }).click();
   await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/create');
   await expect.element(page.getByRole('button', { name: 'View Projects', exact: true })).toBeVisible();
-  await expect.element(page.getByRole('button', { name: 'Samsar Studio', exact: true })).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'Samsar Create', exact: true })).toHaveTextContent('Create');
   await projectsButton.click();
   await expect.element(page.getByRole('menuitem', { name: 'Create', exact: true })).toHaveAttribute('aria-current', 'page');
 });

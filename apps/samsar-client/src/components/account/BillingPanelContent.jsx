@@ -168,7 +168,7 @@ export default function BillingPanelContent() {
         <section className={`w-full min-w-0 rounded-lg border ${borderColor} ${cardBgColor} p-4 sm:p-6`}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h3 className="text-lg font-semibold">{uiText("Enabled providers")}</h3>
+              <h3 data-help-target="billing-providers" className="text-lg font-semibold">{uiText("Enabled providers")}</h3>
               <p className={`text-sm ${subtleText}`}>{uiText("Providers configured for this installation.")}</p>
             </div>
             {isLoadingDeploymentProviders && (
@@ -377,6 +377,7 @@ export default function BillingPanelContent() {
                 <span className={`px-3 text-xl font-semibold sm:px-4 ${subtleText}`}>$</span>
                 <input
                   type="text"
+                  data-help-target="billing-amount"
                   inputMode="numeric"
                   pattern="[0-9]*"
                   value={creditPurchaseUsd}

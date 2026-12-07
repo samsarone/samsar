@@ -71,3 +71,19 @@ test('retrieval failure preserves attachment, latest context and generation read
   assert.ok(!JSON.stringify(messages).includes('Later queued request'));
   assert.equal(input.session.sessionMessages.length, 4);
 });
+
+test('Create guidance receives bounded composer state as reference data and separates UI and video language', () => {
+  const context = { page: 'create', view: 'compose', draft: 'x'.repeat(4500), selectedModel: 'claude-fable-5.2',
+    selectedImageModel: 'GPTIMAGE2.5', selectedVideoModel: 'HAPPYHORSEI2V', duration: 60, aspectRatio: '16:9',
+    language: 'th', locale: 'en', selectedLayerId: 'unrelated', unexpected: 'discard' };
+  const [prompt, reference] = buildAssistantMessages(withContext(context), () => ({ references: [] }));
+  assert.match(prompt.content, /on the Create page/);
+  assert.ok(!prompt.content.includes(context.selectedModel));
+  const ui = JSON.parse(reference.content.split('\n')[1]).ui;
+  assert.equal(ui.draft.length, 4000);
+  assert.deepEqual({ ...ui, draft: undefined }, { version: 1, page: 'create', view: 'compose', draft: undefined,
+    selectedModel: context.selectedModel, selectedImageModel: context.selectedImageModel, selectedVideoModel: context.selectedVideoModel,
+    duration: 60, aspectRatio: '16:9', language: 'th', locale: 'en' });
+  assert.deepEqual(normalizeAssistantContext({ version: 1, page: 'create', view: 'invalid', duration: -1,
+    aspectRatio: 'other', language: 'none', locale: 'none' }), { version: 1, page: 'create', view: 'compose' });
+});

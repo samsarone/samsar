@@ -37,5 +37,5 @@ test('falls back to the user inference model for older sessions', () => {
     resolvePublicationMetadataInferenceModel({}, 'gemini-4-carbon'),
     'gemini-4-carbon',
   );
-  assert.equal(resolvePublicationMetadataInferenceModel({}), 'gpt-6.2-astra');
+  assert.equal(resolvePublicationMetadataInferenceModel({}), 'claude-fable-5.2');
 });

@@ -165,7 +165,7 @@ export default function CustomTextToImageAdaptersEditor() {
     <section className={`rounded-xl border ${borderColor} ${surface} p-4 sm:p-5`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-lg font-semibold">{uiText("Custom text-to-image models")}</h3>
+          <h3 data-help-target="account-custom-models" className="text-lg font-semibold">{uiText("Custom text-to-image models")}</h3>
           <p className={`mt-1 max-w-3xl text-sm ${secondaryText}`}>{uiText("Add asynchronous image APIs for this user. Saved models appear in Studio and VidGenie. Authentication values are encrypted and are never returned to the browser.")}</p>
         </div>
         <SecondaryButton type="button" onClick={addAdapter} className="w-full sm:w-auto">{uiText("Add model")}</SecondaryButton>

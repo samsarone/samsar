@@ -30,6 +30,8 @@ import {
   shouldUseGenblazeInference,
   shouldUseOpenRouterInference,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './SamsarExternalInferenceAdapter.js';
 import { normalizeProviderMediaUrl } from '../AWS.js';
 import { normalizeProviderMediaPayload } from './ProviderMediaPayload.js';
@@ -117,7 +119,7 @@ const textWordCustomAnimations = [
 
 
 export async function createTextToVideoPromptFromLayerPrompt(startingPrompt, startingImageDescription,
-  endingImageDescription, userInferenceModel = 'gpt-6.2-astra', useShortFormPrompt = true, indexData, videoTone = 'grounded', auditContext = {}) {
+  endingImageDescription, userInferenceModel = getAvailableDefaultInferenceModel(), useShortFormPrompt = true, indexData, videoTone = 'grounded', auditContext = {}) {
 
   const { isStartScene, isEndScene } = indexData;
 
@@ -252,7 +254,7 @@ function getMotionContinuityInstruction(indexData = {}) {
 export async function createTextToVideoPromptFromStartingLayerPrompt(
   startingPrompt,
   startingImageDescription,
-  userInferenceModel = 'gpt-6.2-astra',
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   useShortFormPrompt = true,
   isSpeakerTransition = false,
   indexData,
@@ -331,7 +333,7 @@ export async function createTextToVideoPromptFromStartingLayerPrompt(
 
 
 
-export async function getTransitionListForLayerSceneDescriptions(layerSceneDescriptions, userInferenceModel = 'gpt-6.2-astra', auditContext = {}) {
+export async function getTransitionListForLayerSceneDescriptions(layerSceneDescriptions, userInferenceModel = getAvailableDefaultInferenceModel(), auditContext = {}) {
 
   const layerSceneDescriptionsString = layerSceneDescriptions.join('\n\n');
 
@@ -392,9 +394,7 @@ export async function getAccentForText(text, auditContext = {}) {
 
   try {
     const inferenceModel = auditContext.inferenceModel ||
-      process.env.USER_INFERENCE_MODEL ||
-      process.env.DEFAULT_USER_INFERENCE_MODEL ||
-      'gpt-6.2-astra';
+      getAvailableDefaultInferenceModel();
     const responseData = await sendAssistantMessageRequest(messageList, inferenceModel, auditContext);
 
     return responseData.content;
@@ -562,7 +562,7 @@ async function dispatchStructuredMessageRequest(request, provider = '') {
   }, { maxRetries: 0 });
 }
 
-export async function sendAssistantMessageRequest(messageList, userInferenceModel = 'gpt-6.2-astra', auditContext = {}, responseFormat = undefined) {
+export async function sendAssistantMessageRequest(messageList, userInferenceModel = getAvailableDefaultInferenceModel(), auditContext = {}, responseFormat = undefined) {
 
 
   const modelName = getModelNameForInferenceModel(userInferenceModel);
@@ -617,7 +617,7 @@ export async function sendAssistantMessageRequest(messageList, userInferenceMode
 
 export async function sendAssistantStructuredMessageRequest(
   messageList,
-  userInferenceModel = 'gpt-6.2-astra',
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   auditContext = {},
 ) {
 
@@ -626,8 +626,8 @@ export async function sendAssistantStructuredMessageRequest(
     useEndFrame: z.boolean()
   });
 
+  const selectedInferenceModel = getModelNameForInferenceModel(userInferenceModel);
   try {
-    const selectedInferenceModel = normalizeInferenceModel(userInferenceModel);
     const selectedInferenceModelAuthorization =
       auditContext.selectedInferenceModelAuthorization ||
       auditContext.inferenceModelAuthorization ||
@@ -667,7 +667,7 @@ export async function sendAssistantStructuredMessageRequest(
 }
 
 function getModelNameForInferenceModel(userInferenceModel) {
-  return normalizeInferenceModel(userInferenceModel);
+  return normalizeInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
 }
 
 function normalizeMessagesForResponses(messages) {

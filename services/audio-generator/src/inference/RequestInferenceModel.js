@@ -1,8 +1,8 @@
+import { getAvailableDefaultInferenceModel } from './SamsarExternalInferenceAdapter.js';
 import { supportsInferenceEffort, withInferenceEffort } from './ReasoningModels.js';
 import {
   GPT_56_SOL_INFERENCE_MODEL,
   GPT_56_SOL_XHIGH_INFERENCE_MODEL,
-  getDefaultUserInferenceModel,
   getGPT56SolReasoningEffort,
   normalizeInferenceModel,
 } from './InferenceModels.js';
@@ -88,7 +88,7 @@ export function resolveRequestInferenceModel({
   request = {},
   session = {},
   user = {},
-  fallback = getDefaultUserInferenceModel(),
+  fallback = getAvailableDefaultInferenceModel(),
 } = {}) {
   const sessionModel = firstNonEmptyString(
     session.expressGenerationInferenceModel,
@@ -99,7 +99,8 @@ export function resolveRequestInferenceModel({
     user.selectedInferenceModel,
     user.inferenceModel,
   );
-  return normalizeInferenceModel(getRequestModel(request) || sessionModel || userModel || fallback);
+  const sourceModel = getRequestModel(request) || sessionModel || userModel || fallback;
+  return sourceModel ? normalizeInferenceModel(sourceModel) : '';
 }
 
 export function resolveRequestInferenceAuthorization({
@@ -126,7 +127,7 @@ export function resolveRequestInferenceEffort({
   request = {},
   session = {},
   user = {},
-  fallback = getDefaultUserInferenceModel(),
+  fallback = getAvailableDefaultInferenceModel(),
 } = {}) {
   const requestedModel = getRequestModel(request);
   const sessionModel = firstNonEmptyString(
@@ -136,6 +137,7 @@ export function resolveRequestInferenceEffort({
   );
   const userModel = firstNonEmptyString(user.selectedInferenceModel, user.inferenceModel);
   const sourceModel = requestedModel || sessionModel || userModel || fallback;
+  if (!sourceModel) return undefined;
   const normalizedModel = normalizeInferenceModel(sourceModel);
   if (
     !supportsInferenceEffort(normalizedModel)

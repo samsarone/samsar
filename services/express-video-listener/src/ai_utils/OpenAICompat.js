@@ -2,7 +2,6 @@ import { isGPTModel, getReasoningModelBase } from './ReasoningModels.js';
 import {
   GPT_56_SOL_INFERENCE_MODEL,
   createGoogleGeminiChatCompletion,
-  getDefaultInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -21,6 +20,8 @@ import {
   resolveConfiguredInferenceProvider,
   shouldUseOpenRouterInference,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './SamsarExternalInferenceAdapter.js';
 import { normalizeProviderMediaUrl } from '../ai_video/utils/AWS.js';
 import { normalizeProviderMediaPayload } from './ProviderMediaPayload.js';
@@ -29,8 +30,9 @@ import { isStandaloneEdition } from '../utils/EnvironmentUtils.js';
 const INFERENCE_ADAPTER_PROVIDER_SYMBOL =
   Symbol.for('samsar.inferenceAdapterProvider');
 
-export function isResponsesOnlyModel(model) {
-  const inferenceModel = normalizeInferenceModel(model || getDefaultInferenceModel());
+export function isResponsesOnlyModel(model = getAvailableDefaultInferenceModel()) {
+  if (!model) return false;
+  const inferenceModel = normalizeInferenceModel(model);
   return !isClaudeModel(inferenceModel) &&
     !isGeminiInferenceModel(inferenceModel) &&
     !isKimiInferenceModel(inferenceModel) &&
@@ -39,10 +41,11 @@ export function isResponsesOnlyModel(model) {
 
 export async function createCompatibleChatCompletion(
   openaiClient,
-  chatRequest = {},
+  request = {},
 ) {
+  const chatRequest = request?.model ? request : { ...request, model: getRequiredDefaultInferenceModel() };
   if (shouldUseStandaloneInferenceAdapterFallback(chatRequest)) {
-    const model = chatRequest?.model || getDefaultInferenceModel();
+    const model = chatRequest.model;
     const providers = getConfiguredInferenceProviders(model, chatRequest);
     if (providers.length > 1) {
       return runInferenceAdapterFallback(
@@ -86,7 +89,7 @@ export function getInferenceAdapterProvider(response) {
 }
 
 function resolveInferenceAdapterProvider(chatRequest = {}) {
-  const model = chatRequest?.model || getDefaultInferenceModel();
+  const model = chatRequest.model;
   if (shouldUseSamsarExternalInference(chatRequest)) {
     if (normalizeAuthorization(chatRequest.authorization) === 'gmicloud' ||
         normalizeAuthorization(chatRequest.authorization) === 'genblaze') {
@@ -122,7 +125,7 @@ function normalizeAuthorization(value) {
 }
 
 function shouldUseStandaloneInferenceAdapterFallback(chatRequest = {}) {
-  const model = chatRequest?.model || getDefaultInferenceModel();
+  const model = chatRequest.model;
   const productionQwenRoutingEnabled = isQwenInferenceModel(model) &&
     isQwenInferenceAdapterRoutingEnabled();
   if (!isStandaloneEdition() && !productionQwenRoutingEnabled) {
@@ -288,7 +291,7 @@ async function createCompatibleChatCompletionForProvider(
     maxRetries,
     ...request
   } = chatRequest || {};
-  const model = request?.model || getDefaultInferenceModel();
+  const model = request.model;
   if (shouldUseSamsarExternalInference(chatRequest)) {
     return await createSamsarExternalChatCompletion(chatRequest);
   }
@@ -364,7 +367,7 @@ function buildResponsesRequest(chatRequest) {
     effort,
   } = chatRequest || {};
 
-  const inferenceModel = normalizeInferenceModel(model || getDefaultInferenceModel());
+  const inferenceModel = normalizeInferenceModel(model);
   const body = {
     model: typeof inferenceModel === 'string' && isGPTModel(inferenceModel)
       ? getReasoningModelBase(inferenceModel)

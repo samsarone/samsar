@@ -7,6 +7,7 @@ import { formatUiStatus, translateText as uiText } from '../../utils/localizatio
 import { resolveVideoGenerationErrorMessage } from '../../utils/videoGenerationStatus.mjs';
 import { isExternalRenderActive } from '../../utils/vidgenieRouting.js';
 import { getHeaders } from '../../utils/web.jsx';
+import { isWalletShortfall } from '../guidedHelp/creditEvents.js';
 
 export default function ExternalRenderStatus({ requestId, apiServer }) {
   useUiLanguage();
@@ -64,7 +65,7 @@ export default function ExternalRenderStatus({ requestId, apiServer }) {
       <div role="status" className="mt-4 text-lg text-fg-muted">
         {render ? statusText : !loadError && uiText('Loading...')}
       </div>
-      {failure && <p className="mt-2 break-words text-fg-muted">{failure}</p>}
+      {failure && <p data-help-credit-blocked={isWalletShortfall(failure) || undefined} className="mt-2 break-words text-fg-muted">{failure}</p>}
       {render?.result_url && (
         <video controls playsInline preload="metadata" className="mt-5 max-h-[65vh] w-full rounded-2xl bg-black" src={render.result_url} />
       )}

@@ -68,8 +68,9 @@ it('keeps the flat picker when deployment only offers a model without effort', (
 it('retains separate family and model selection for pipeline inference', () => {
   render(<ModelForm options={INFERENCE_MODEL_TYPES} groupByFamily />);
   fireEvent.change(screen.getByRole('combobox', { name: 'Model family' }), { target: { value: 'Claude' } });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Claude model' }), { target: { value: 'claude-fable-5.2' } });
   expect(screen.getByTestId('selected').textContent).toBe('claude-fable-5.2');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Claude model' }), { target: { value: 'claude-opus-5.5' } });
+  expect(screen.getByTestId('selected').textContent).toBe('claude-opus-5.5');
   expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).not.toBeInTheDocument();
 });
 

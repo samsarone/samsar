@@ -151,7 +151,7 @@ test('resolves effective inference model from request override or account settin
     resolveEffectiveInferenceModel({}, 'gemini-4-carbon'),
     'gemini-4-carbon',
   );
-  assert.equal(resolveEffectiveInferenceModel({}, null), 'gpt-6.2-astra');
+  assert.equal(resolveEffectiveInferenceModel({}, null), 'claude-fable-5.2');
 });
 
 test('reads request speaker options aliases', () => {
