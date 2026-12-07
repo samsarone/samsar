@@ -28,7 +28,8 @@
     "mongoose": "^8.22.1",
     "openai": "^6.2.0",
     "samsar-js": "0.48.48",
-    "zod": "^3.25.63"
+    "zod": "^3.25.63",
+    "@samsar/db": "file:vendor/samsar-db-1.0.0.tgz"
   },
   "overrides": {
     "@smithy/config-resolver": "^4.7.2",

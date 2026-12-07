@@ -1,11 +1,4 @@
-import { Schema } from 'mongoose';
+import mongoose from 'mongoose';
+import { getSchema } from '@samsar/db';
 
-const activeSessionItemSchema = new Schema({
-  type: String,
-  id: String,
-}, {
-  _id: true,
-  strict: false
-});
-
-export default activeSessionItemSchema;
+export default getSchema(mongoose.connection, 'ActiveSessionItem', { service: 'processor' });

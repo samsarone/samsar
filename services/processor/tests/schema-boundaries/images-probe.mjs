@@ -12,6 +12,10 @@ mongoose.Connection.prototype.openUri = () => assert.fail('model imports must no
 const lock = JSON.parse(await readFile('./package-lock.json', 'utf8'));
 assert.equal(mongoose.version, lock.packages['node_modules/mongoose'].version,
   'the Mongoose runtime must match the application lockfile');
+assert.match(lock.packages['node_modules/@samsar/db']?.resolved ?? '', /^file:vendor\/samsar-db-.*\.tgz$/,
+  'the service image must include the locked shared schema release');
+const { getModel } = await import('@samsar/db');
+const isolated = mongoose.createConnection();
 
 const isMailer = service === 'mail-processor';
 const schemaDir = isMailer ? './schema' : './src/schema';
@@ -24,6 +28,9 @@ async function loadModel(name, collection, exportName = 'default') {
   assert.equal(model.collection.name, collection);
   assert.equal(model.db, mongoose.connection, `${name} must use the service connection`);
   assert.equal(mongoose.model(name), model);
+  const shared = getModel(isolated, name, { service });
+  assert.deepEqual(Object.keys(model.schema.paths).sort(), Object.keys(shared.schema.paths).sort(),
+    `${name} must expose the shared field set through the service entry point`);
   return model;
 }
 
@@ -62,7 +69,6 @@ if (service === 'processor') {
 }
 
 assert.equal(mongoose.connection.readyState, 0, 'loading models must leave Mongo disconnected');
-console.log(`Verified baseline model imports and BSON for ${edition}/${service} using Node ${process.version}, Mongoose ${mongoose.version}`);
 if (service === 'processor' || service === 'assistant-query-processor') {
   const Workspace = await loadModel('AssistantWorkspace', 'assistant_workspaces');
   for (const workspace of ['audio', 'create']) {
@@ -71,3 +77,4 @@ if (service === 'processor' || service === 'assistant-query-processor') {
     assert.ok(!error, `${edition}/${service} must accept AssistantWorkspace workspace='${workspace}': ${error?.message}`);
   }
 }
+console.log(`Verified @samsar/db imports and BSON for ${edition}/${service} using Node ${process.version}, Mongoose ${mongoose.version}`);

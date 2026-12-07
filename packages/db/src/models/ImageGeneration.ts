@@ -1,0 +1,93 @@
+import type { Connection } from 'mongoose';
+import type { SchemaContext } from '../context.js';
+
+export function createSchema(connection: Connection, context: SchemaContext) {
+  const { Schema } = connection.base;
+  // Keep omitted values consistent with the caller’s existing writes and document hydration.
+  const service = context.service ?? 'processor';
+  const expressVideoListener = service === 'express-video-listener';
+  const generator = service === 'generator';
+
+  const schema = new Schema({
+    imageBillingPolicy: { type: String, enum: ['adapter', 'pipeline'] },
+    imageBillingPending: { type: Boolean, default: expressVideoListener ? undefined : false },
+    imageDeliveryPending: { type: Boolean, default: expressVideoListener ? undefined : false },
+    imageBillingSavedResult: Schema.Types.Mixed,
+    imageBillingReceiptId: String,
+    imageBillingFingerprint: String,
+    imageBillingAPIKeyUsage: Schema.Types.Mixed,
+    falImageBillingSnapshot: Schema.Types.Mixed,
+    imageAdapterTariffSnapshot: Schema.Types.Mixed,
+    imageBillingDebits: Schema.Types.Mixed,
+    imageCreditsCharged: { type: Number, default: expressVideoListener ? undefined : 0 },
+    imageCreditsRemaining: Number,
+    editStatus: String,
+    apiEditStatus: { type: String, default: expressVideoListener ? undefined : 'INIT' },
+    sessionId: String,
+    videoSessionId: String,
+    layerId: String,
+    image: String,
+    image_urls: { type: [String], default: expressVideoListener ? undefined : [] },
+    imageUrls: { type: [String], default: expressVideoListener ? undefined : [] },
+    maskImage: String,
+    rowLocked: { type: Boolean, default: expressVideoListener ? false : undefined },
+    operationType: String,
+    prompt: String,
+    originalRetryPrompt: String,
+    originalImageGenerationPrompt: String,
+    originalImageGenerationPromptSource: String,
+    originalImagePrompt: String,
+    sourcePrompt: String,
+    originalPrompt: String,
+    model: String,
+    generationStatus: String,
+    requestType: { type: String, default: expressVideoListener ? undefined : 'APP' },
+    guidanceScale: Number,
+    apiGenerationStatus: { type: String, default: expressVideoListener ? undefined : 'INIT' },
+    apiRequestId: String,
+    // Jobs keep the endpoint that accepted them, including across model upgrades.
+    gptImageFalEndpoint: String,
+    seedreamFalEndpoint: String,
+    apiSubmittedAt: Date,
+    providerResultUrl: String,
+    providerSubmissionAccepted: { type: Boolean, default: generator ? false : undefined },
+    submittedAdapter: String,
+    submissionOutcomeUnknown: { type: Boolean, default: false },
+    // Durable submission intent shared by the dispatcher and retry workers.
+    imageSubmissionAttempt: Schema.Types.Mixed,
+    adapterProvider: String,
+    adapterProviderOverride: String,
+    externalProvider: String,
+    numInferenceSteps: Number,
+    numImages: Number,
+    strength: Number,
+    imageStyle: String,
+    isBaseGeneration: { type: Boolean, default: expressVideoListener ? undefined : false },
+    isBatchGeneration: { type: Boolean, default: expressVideoListener ? undefined : false },
+    retryCount: { type: Number, default: expressVideoListener ? undefined : 0 },
+    generationRetryCount: { type: Number, default: generator ? null : undefined },
+    retryOnFailure: { type: Boolean, default: expressVideoListener ? undefined : false },
+    generationError: { type: String, default: expressVideoListener ? undefined : null },
+    lastFailureAt: { type: Date, default: expressVideoListener ? undefined : null },
+    lastFailureMessage: { type: String, default: expressVideoListener ? undefined : null },
+    lastFailureSource: { type: String, default: expressVideoListener ? undefined : null },
+    nextAttemptAfter: { type: Date, default: generator ? null : undefined },
+    failureHistory: { type: [Object], default: expressVideoListener ? undefined : [] },
+    aspectRatio: { type: String, default: expressVideoListener ? undefined : '1:1' },
+    resolution: { type: String, default: expressVideoListener ? undefined : '1k' },
+    contentFilterRating: { type: Number, default: expressVideoListener ? undefined : 3 },
+    batchGenerationId: String,
+    case_type: String,
+    refilterImageGenerationsRequired: { type: Boolean, default: expressVideoListener ? undefined : false },
+    refilterImagePassNumber: { type: Number, default: expressVideoListener ? undefined : 0 },
+    imageFilterScoreRequired: { type: Boolean, default: expressVideoListener ? undefined : false },
+    expireAt: {
+      type: Date,
+      default: expressVideoListener ? undefined : Date.now,
+      ...(expressVideoListener ? {} : { expires: 3600 }),
+    },
+    failureRetryCount: { type: Number, default: expressVideoListener ? undefined : 0 },
+    filterRetryCount: { type: Number, default: expressVideoListener ? undefined : 0 },
+  }, { timestamps: true, strict: false });
+  return schema;
+}

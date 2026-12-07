@@ -1,13 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const imageGenerationSchema = new Schema({
-  sessionId: String,
-  videoSessionId: String,
-  submittedAdapter: String,
-  submissionOutcomeUnknown: { type: Boolean, default: false },
-  rowLocked: { type: Boolean, default: false },
-}, { timestamps: true, strict: false });
-
-const ImageGeneration = model('ImageGeneration', imageGenerationSchema);
-
-export default ImageGeneration;
+export default getModel(mongoose.connection, 'ImageGeneration', { service: 'express-video-listener' });

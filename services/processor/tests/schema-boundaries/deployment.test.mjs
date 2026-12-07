@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
-import { matchingSnapshotInstall } from './deployment-dependencies.mjs';
+import { stageSnapshotDependencies } from './deployment-dependencies.mjs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
@@ -66,14 +66,13 @@ function checkInstallInputs(directory, checkout) {
 }
 
 function runPublicationProbe(service, edition, directory) {
-  const modules = matchingSnapshotInstall(directory, sourceRoot && serviceDirectory(service, sourceRoot));
   const staged = mkdtempSync(join(tmpdir(), 'samsar-deployment-schema-'));
   try {
     // Preserve symlinks so relative imports use the snapshot while bare imports
     // use the selected installation. No service shares a model registry here.
     symlinkSync(join(directory, 'src'), join(staged, 'src'), 'dir');
     symlinkSync(join(directory, 'package.json'), join(staged, 'package.json'), 'file');
-    symlinkSync(modules, join(staged, 'node_modules'), 'dir');
+    stageSnapshotDependencies(staged, directory, sourceRoot && serviceDirectory(service, sourceRoot));
     const result = spawnSync(process.execPath, ['--preserve-symlinks', '--input-type=module', '-',
       service, edition], { input: probe, cwd: staged, encoding: 'utf8', timeout: 20_000 });
     if (result.error) throw result.error;

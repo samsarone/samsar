@@ -1,12 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const audioGenerationSchema = new Schema({
-  sessionId: String,
-  submittedAdapter: String,
-  submissionOutcomeUnknown: { type: Boolean, default: false },
-  rowLocked: { type: Boolean, default: false },
-}, { timestamps: true, strict: false });
-
-const AudioGeneration = model('AudioGeneration', audioGenerationSchema);
-
-export default AudioGeneration;
+export default getModel(mongoose.connection, 'AudioGeneration', { service: 'express-video-listener' });

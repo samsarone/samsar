@@ -1,16 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const userAPIChatSchema = new Schema({
-  userId: { type: String, required: true },
-  metadata: Schema.Types.Mixed,
-  inputMessage: String,
-  responseMessage: String,
-  inferenceModel: String,
-  model: String,
-  creditsCharged: { type: Number, default: 0 },
-  status: { type: String, enum: ['success', 'error'], default: 'success' },
-  errorMessage: String,
-}, { timestamps: true });
-
-const UserAPIChats = model('UserAPIChats', userAPIChatSchema);
-export default UserAPIChats;
+export default getModel(mongoose.connection, 'UserAPIChats', { service: 'processor' });
