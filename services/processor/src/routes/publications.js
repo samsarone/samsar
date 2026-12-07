@@ -13,6 +13,7 @@ import { verifyUserAuthentication } from '../models/Auth.js';
 import User from '../schema/User.js';
 import { resolveRequestActorFromAuthHeaders } from '../models/external/User.js';
 import { isPublicPublicationMediaUrl } from '../models/AWS.js';
+import { getRecommendedPublicationPage } from '../models/publication/RecommendedFeed.js';
 import { normalizePublicationTranscript } from '../models/publication/Transcript.js';
 import { getLanguageCodeAliases } from '../consts/SupportedLanguages.js';
 import { getLanguageStringFromLanguageCode } from '../consts/LanguageCodes.js';
@@ -700,6 +701,14 @@ router.post('/session/:sessionId?', authenticatePublicationManagementRequest, ha
 router.patch('/session/:sessionId?', authenticatePublicationManagementRequest, handleEditSessionPublication);
 router.delete('/session/:sessionId?', authenticatePublicationManagementRequest, handleRevokeSessionPublication);
 
+async function getChronologicalPublicationPage({ baseQuery, limit, cursor }) {
+  const cursorId = parseCursor(cursor);
+  const paginatedQuery = cursorId ? { $and: [...baseQuery.$and, { _id: { $lt: cursorId } }] } : baseQuery;
+  const publications = await Publication.find(paginatedQuery).sort({ _id: -1 }).limit(limit + 1).lean().exec();
+  const items = publications.slice(0, limit);
+  return { items, nextCursor: publications.length > limit ? String(items.at(-1)._id) : null };
+}
+
 router.get('/', async (req, res) => {
   try {
     await getDBConnectionString();
@@ -707,7 +716,6 @@ router.get('/', async (req, res) => {
     const limitArg = Array.isArray(req.query.limit) ? req.query.limit[0] : req.query.limit;
     const limit = parseLimitedInteger(limitArg, 50, 200);
     const cursorArg = Array.isArray(req.query.cursor) ? req.query.cursor[0] : req.query.cursor;
-    const cursorId = parseCursor(cursorArg);
 
     let viewerId = null;
     if (req.headers.authorization) {
@@ -724,34 +732,12 @@ router.get('/', async (req, res) => {
     ];
 
     const baseQuery = { $and: [...visibilityClauses, ...getPublicationFeedFilters(req.query)] };
-    const paginatedQuery = { $and: [...baseQuery.$and] };
-
-    if (cursorId) {
-      paginatedQuery.$and.push({ _id: { $lt: cursorId } });
-    }
-
-    const [totalCount, publications] = await Promise.all([
+    const readPage = req.query.sort === 'recommended' ? getRecommendedPublicationPage : getChronologicalPublicationPage;
+    const [totalCount, { items, nextCursor }] = await Promise.all([
       Publication.countDocuments(baseQuery).exec(),
-      Publication.find(paginatedQuery)
-        .sort({ _id: -1 })
-        .limit(limit + 1)
-        .lean()
-        .exec(),
+      readPage({ baseQuery, query: req.query, limit, cursor: cursorArg }),
     ]);
-
-    let hasMore = false;
-    let nextCursor = null;
-    let items = publications;
-
-    if (items.length > limit) {
-      hasMore = true;
-      items = items.slice(0, limit);
-    }
-
-    if (hasMore && items.length > 0) {
-      const lastItem = items[items.length - 1];
-      nextCursor = lastItem?._id?.toString?.() ?? null;
-    }
+    const hasMore = Boolean(nextCursor);
 
     const sessionAspectRatioMap = await hydrateMissingPublicationAspectRatios(items);
 
@@ -813,6 +799,7 @@ router.get('/', async (req, res) => {
       totalCount,
     });
   } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
     console.error('Error fetching publications:', error);
     res.status(500).json({ error: 'Failed to fetch publications.' });
   }

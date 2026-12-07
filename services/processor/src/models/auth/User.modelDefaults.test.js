@@ -40,7 +40,7 @@ test('email login applies assistant defaults while preserving saved model choice
 
       assert.equal(profile.selectedInferenceModel, 'gpt-6.2-astra');
       assert.equal(profile.selectedInferenceEffort, 'xhigh');
-      assert.equal(profile.selectedAssistantModel, assistantModel?.trim() || 'claude-opus-5.5');
+      assert.equal(profile.selectedAssistantModel, assistantModel?.trim() || 'claude-fable-5.2');
       assert.equal(verifyAuthToken(profile.authToken)._id, currentUser._id.toString());
       assert.equal(profile.password, undefined);
       if (assistantModel === null || assistantModel === '' || assistantModel === '   ') {

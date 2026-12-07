@@ -24,10 +24,10 @@ function harness({ authorized = true, pending = true, failure } = {}) {
       return snapshot;
     },
   });
-  return { snapshot, legacy, get reads() { return reads; }, async status(optIn = true) {
+  return { snapshot, legacy, get reads() { return reads; }, async status(optIn = true, workspace) {
     const res = { statusCode: 200, status(value) { this.statusCode = value; return this; },
       json(value) { this.body = value; return this; }, send(value) { this.body = value; return this; } };
-    await routes.get('/assistant_query_status')({ query: { id: 'session', ...(optIn ? { include_messages: 'true' } : {}) }, headers: {} }, res);
+    await routes.get('/assistant_query_status')({ query: { id: 'session', ...(optIn ? { include_messages: 'true' } : {}), ...(workspace ? { workspace } : {}) }, headers: {} }, res);
     return res;
   } };
 }
@@ -78,4 +78,16 @@ test('submission acknowledges the queue before a slow shared edit log so streami
   assert.equal(logStarted, true);
   releaseLog();
   await handling;
+});
+
+test('workspace status always authorizes the owner even without the history option', async () => {
+  const unauthenticated = harness({ authorized: false });
+  assert.equal((await unauthenticated.status(false, 'create')).statusCode, 401);
+  assert.equal(unauthenticated.reads, 0);
+  const h = harness();
+  const res = await h.status(false, 'create');
+  assert.equal(res.body.status, 'PENDING');
+  assert.equal(res.body.assistantSessionVersion, 2);
+  assert.equal(res.body.sessionDetails, undefined);
+  assert.equal(h.reads, 1);
 });

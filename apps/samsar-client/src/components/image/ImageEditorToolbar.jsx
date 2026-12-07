@@ -96,30 +96,10 @@ export default function ImageEditorToolbar(props) {
     setCurrentViewDisplay(nextView);
   };
 
-  const panelSurface =
-    'bg-surface border border-line text-fg';
-  const textColor = 'text-fg';
-  const pillSelected =
-    colorMode === 'dark'
-      ? 'bg-[#f6c453]/15 border border-[#f6c453]/40 text-[#ffe0a3]'
-      : 'bg-rose-100 border border-rose-200 text-rose-700';
-  const pillUnselected =
-    colorMode === 'dark'
-      ? 'bg-[#20232e] border border-[#3a4050] text-slate-200'
-      : 'bg-gray-200 border border-transparent text-gray-600';
   const secondaryButton =
     `text-fg-secondary border border-line ${colorMode === 'dark' ? 'bg-[#20232e] hover:bg-[#292d3a]' : 'bg-slate-100 hover:bg-slate-200'}`;
-  const downloadLink =
-    colorMode === 'dark'
-      ? 'text-slate-300 hover:text-[#ffe0a3]'
-      : 'text-slate-500 hover:text-rose-600';
-  const advancedButton =
-    `text-fg-tertiary border border-line ${colorMode === 'dark' ? 'bg-[#20232e] hover:text-[#ffe0a3]' : 'bg-slate-100 hover:text-rose-600'}`;
-  const sectionButtonClass = `w-full rounded-2xl px-4 py-2.5 text-lead font-medium transition flex items-center justify-between ${
-    colorMode === 'dark' ? 'shadow-[0_10px_22px_rgba(0,0,0,0.22)]' : ''
-  }`;
-  const actionIconClass = 'text-[30px] m-auto cursor-pointer';
-  const actionLabelClass = 'mt-2 text-label font-medium tracking-tight';
+  const actionIconClass = 'mx-auto text-xl';
+  const actionLabelClass = 'mt-1 text-caption font-medium leading-tight';
   const actionTileActive =
     colorMode === 'dark'
       ? 'bg-[#f6c453]/15 border-[#f6c453]/40 text-[#ffe0a3]'
@@ -132,7 +112,7 @@ export default function ImageEditorToolbar(props) {
     'w-full h-11 rounded-xl border border-line bg-surface-raised p-1';
   const subtleText =
     "text-fg-muted";
-  const historyButtonClass = `bg-surface-raised border border-line ${colorMode === 'dark' ? 'text-slate-100 hover:bg-[#292d3a] disabled:bg-[#181b24] disabled:text-slate-500' : 'text-slate-800 hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400'} flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed`;
+  const historyButtonClass = `bg-surface-raised border border-line ${colorMode === 'dark' ? 'text-slate-100 hover:bg-[#292d3a] disabled:bg-[#181b24] disabled:text-slate-500' : 'text-slate-800 hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400'} flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed`;
 
   const isSelected = (view) => currentViewDisplay === view;
   const isCanvasActionSelected = (action) => currentCanvasAction === action;
@@ -199,6 +179,7 @@ export default function ImageEditorToolbar(props) {
     },
     {
       label: uiText("Edit Image"),
+      helpTarget: activeItemList?.length ? 'image-edit' : undefined,
       view: CURRENT_TOOLBAR_VIEW.SHOW_EDIT_DISPLAY,
       content: (
       <ImageEditGenerator
@@ -225,10 +206,10 @@ export default function ImageEditorToolbar(props) {
       view: CURRENT_TOOLBAR_VIEW.SHOW_ACTIONS_DISPLAY,
       content: (
       <div className="space-y-4">
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-3 gap-2 text-center">
           <button
             type="button"
-            className={`rounded-2xl border px-4 py-4 transition ${isCanvasActionSelected(TOOLBAR_ACTION_VIEW.SHOW_PENCIL_DISPLAY) ? actionTileActive : actionTileInactive}`}
+            className={`min-h-[58px] min-w-0 rounded-lg border px-2 py-2 transition ${isCanvasActionSelected(TOOLBAR_ACTION_VIEW.SHOW_PENCIL_DISPLAY) ? actionTileActive : actionTileInactive}`}
             onClick={() => setCurrentCanvasAction?.(TOOLBAR_ACTION_VIEW.SHOW_PENCIL_DISPLAY)}
           >
             <FaPencilAlt className={actionIconClass} />
@@ -236,7 +217,7 @@ export default function ImageEditorToolbar(props) {
           </button>
           <button
             type="button"
-            className={`rounded-2xl border px-4 py-4 transition ${isCanvasActionSelected(TOOLBAR_ACTION_VIEW.SHOW_ERASER_DISPLAY) ? actionTileActive : actionTileInactive}`}
+            className={`min-h-[58px] min-w-0 rounded-lg border px-2 py-2 transition ${isCanvasActionSelected(TOOLBAR_ACTION_VIEW.SHOW_ERASER_DISPLAY) ? actionTileActive : actionTileInactive}`}
             onClick={() => setCurrentCanvasAction?.(TOOLBAR_ACTION_VIEW.SHOW_ERASER_DISPLAY)}
           >
             <FaEraser className={actionIconClass} />
@@ -244,7 +225,7 @@ export default function ImageEditorToolbar(props) {
           </button>
           <button
             type="button"
-            className={`rounded-2xl border px-4 py-4 transition ${actionTileInactive}`}
+            className={`min-h-[58px] min-w-0 rounded-lg border px-2 py-2 transition ${actionTileInactive}`}
             onClick={() => onCombineCurrentLayerItems?.()}
           >
             <LuCombine className={actionIconClass} />
@@ -252,7 +233,7 @@ export default function ImageEditorToolbar(props) {
           </button>
         </div>
 
-        <div className={`${aspectRatioSurface} rounded-2xl px-4 py-4`}>
+        <div className={`${aspectRatioSurface} rounded-lg px-2.5 py-2.5`}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-sm font-semibold">{uiText("Undo / Redo")}</div>
@@ -292,7 +273,7 @@ export default function ImageEditorToolbar(props) {
         </div>
 
         {currentCanvasAction === TOOLBAR_ACTION_VIEW.SHOW_PENCIL_DISPLAY && (
-          <div className={`${aspectRatioSurface} rounded-2xl px-4 py-4`}>
+          <div className={`${aspectRatioSurface} rounded-lg px-2.5 py-2.5`}>
             <label className="block text-sm font-semibold mb-2">{uiText("Pencil width")}</label>
             <input
               type="range"
@@ -314,7 +295,7 @@ export default function ImageEditorToolbar(props) {
         )}
 
         {currentCanvasAction === TOOLBAR_ACTION_VIEW.SHOW_ERASER_DISPLAY && (
-          <div className={`${aspectRatioSurface} rounded-2xl px-4 py-4`}>
+          <div className={`${aspectRatioSurface} rounded-lg px-2.5 py-2.5`}>
             <label className="block text-sm font-semibold mb-2">{uiText("Eraser width")}</label>
             <input
               type="range"
@@ -356,12 +337,13 @@ export default function ImageEditorToolbar(props) {
     },
     {
       label: uiText("Upload/Library"),
+      helpTarget: 'image-upload',
       view: CURRENT_TOOLBAR_VIEW.SHOW_UPLOAD_DISPLAY,
       content: (
       <div className="m-auto grid grid-cols-2 gap-3 text-center">
         <button
           type="button"
-          className={`${secondaryButton} rounded-2xl px-4 py-4 text-center transition`}
+          className={`${secondaryButton} rounded-lg px-2.5 py-2.5 text-center transition`}
           onClick={showUploadAction}
         >
           <FaUpload className={actionIconClass} />
@@ -369,7 +351,7 @@ export default function ImageEditorToolbar(props) {
         </button>
         <button
           type="button"
-          className={`${secondaryButton} rounded-2xl px-4 py-4 text-center transition`}
+          className={`${secondaryButton} rounded-lg px-2.5 py-2.5 text-center transition`}
           onClick={onShowLibrary}
         >
           <TbLibraryPhoto className={actionIconClass} />
@@ -381,64 +363,62 @@ export default function ImageEditorToolbar(props) {
   ];
 
   return (
-    <div
-      className="h-full overflow-y-auto px-4 pt-3"
-      style={{ paddingBottom: 'calc(var(--assistant-sidebar-safe-bottom, 0px) + 1.25rem)' }}
-    >
-      <div className={`${panelSurface} min-h-full rounded-[22px] p-4 flex flex-col gap-4`}>
-        <div className={`${aspectRatioSurface} rounded-2xl px-4 py-3 flex items-center justify-between gap-3`}>
-          <div>
-            <div className={`text-caption uppercase tracking-[0.22em] text-fg-muted`}>{uiText("Canvas")}</div>
-            <div className={`text-sm font-semibold ${textColor}`}>{canvasLabel}</div>
-            <div className={`text-label text-fg-muted`}>{uiText("{value0} x {value1} px", { value0: normalizedCanvasDimensions.width, value1: normalizedCanvasDimensions.height })}</div>
+    <div className="flex min-h-full min-w-0 flex-col gap-3">
+      <div className="app-panel-header flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+        <div>
+          <div className="text-caption font-medium text-fg-muted">{uiText("Canvas")}</div>
+          <div className="text-sm font-semibold text-fg">{canvasLabel}</div>
+          <div className="text-label text-fg-muted">{uiText("{value0} x {value1} px", { value0: normalizedCanvasDimensions.width, value1: normalizedCanvasDimensions.height })}</div>
+        </div>
+        <button
+          type="button"
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${secondaryButton}`}
+          onClick={() => onEditProject?.()}
+        >{uiText("Edit")}</button>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        {toolbarSections.map((section) => (
+          <div key={section.view}>
+            <button
+              type="button"
+              data-help-target={section.helpTarget}
+              aria-expanded={isSelected(section.view)}
+              className="media-editor-tool justify-between"
+              onClick={() => toggleCurrentViewDisplay(section.view)}
+            >
+              <span>{section.label}</span>
+              <FaChevronDown
+                className={`text-xs transition-transform duration-150 ${isSelected(section.view) ? 'rotate-180' : ''}`}
+              />
+            </button>
+            {isSelected(section.view) && <div className="min-w-0 px-1 py-2">{section.content}</div>}
           </div>
-          <button
-            type="button"
-            className={`rounded-xl px-3.5 py-2 text-sm font-medium ${secondaryButton}`}
-            onClick={() => onEditProject?.()}
-          >{uiText("Edit")}</button>
-        </div>
+        ))}
+      </div>
 
-        <div className="flex flex-col gap-3">
-          {toolbarSections.map((section) => (
-            <div key={section.view}>
-              <button
-                type="button"
-                className={`${sectionButtonClass} ${isSelected(section.view) ? pillSelected : pillUnselected}`}
-                onClick={() => toggleCurrentViewDisplay(section.view)}
-              >
-                <span>{section.label}</span>
-                <FaChevronDown
-                  className={`text-xs transition-transform duration-150 ${isSelected(section.view) ? 'rotate-180' : ''}`}
-                />
-              </button>
-              {isSelected(section.view) && <div className="mt-3">{section.content}</div>}
-            </div>
-          ))}
-        </div>
+      {canShowLayersPanel && (
+        <ImageLayersPanel
+          activeItemList={activeItemList}
+          setActiveItemList={setActiveItemList}
+          updateSessionLayerActiveItemList={updateSessionLayerActiveItemList}
+          selectedId={selectedId}
+          setSelectedId={setSelectedId}
+          onToggleItemVisibility={hideItemInLayer}
+          sizeVariant="imageStudio"
+        />
+      )}
 
-        {canShowLayersPanel && (
-          <ImageLayersPanel
-            activeItemList={activeItemList}
-            setActiveItemList={setActiveItemList}
-            updateSessionLayerActiveItemList={updateSessionLayerActiveItemList}
-            selectedId={selectedId}
-            setSelectedId={setSelectedId}
-            onToggleItemVisibility={hideItemInLayer}
-            sizeVariant="imageStudio"
-          />
-        )}
-
-        <div className="mt-auto pt-4 border-t border-slate-200/20 flex items-center justify-between gap-3">
-          <button
-            className={`text-sm font-medium ${downloadLink}`}
-            onClick={onDownloadSimple}
-          >{uiText("Download image")}</button>
-          <button
-            className={`rounded-xl px-3.5 py-2 text-sm font-medium ${advancedButton}`}
-            onClick={onDownloadAdvanced}
-          >{uiText("Advanced")}</button>
-        </div>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <button
+          data-help-target={activeItemList?.length ? 'image-download' : undefined}
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${secondaryButton}`}
+          onClick={onDownloadSimple}
+        >{uiText("Download image")}</button>
+        <button
+          className={`rounded-md px-3 py-1.5 text-xs font-semibold ${secondaryButton}`}
+          onClick={onDownloadAdvanced}
+        >{uiText("Advanced")}</button>
       </div>
     </div>
   );

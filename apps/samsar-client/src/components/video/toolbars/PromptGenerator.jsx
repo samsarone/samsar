@@ -128,7 +128,7 @@ export default function PromptGenerator(props) {
   const textareaShell =
     `bg-surface-sunken text-fg border border-line-control ${colorMode === "dark" ? 'focus:border-[#f6c453] focus:outline-none focus:ring-2 focus:ring-[#f6c453]/20' : 'shadow-sm'}`;
   const fieldRowClass = isImageStudio
-    ? "flex w-full items-center gap-4 py-1"
+    ? "grid w-full min-w-0 gap-1.5 py-1"
     : isSidebarExpanded
     ? "mt-2 mb-3 grid w-full grid-cols-[112px_minmax(0,1fr)] items-center gap-3"
     : isSidebarCollapsed
@@ -145,7 +145,7 @@ export default function PromptGenerator(props) {
     ? "text-xs font-bold flex w-full items-center"
     : "text-xs font-bold flex items-center";
   const selectClass = isImageStudio
-    ? `${selectShell} inline-flex min-h-[44px] flex-1 rounded-xl px-4 py-2.5 text-sm bg-transparent`
+    ? `${selectShell} inline-flex min-h-9 w-full min-w-0 rounded-lg px-2 py-2 text-sm bg-transparent`
     : isSidebarExpanded
     ? `${selectShell} inline-flex min-h-[44px] w-full rounded-xl px-4 py-2.5 text-sm bg-transparent`
     : isSidebarCollapsed
@@ -160,7 +160,7 @@ export default function PromptGenerator(props) {
     ? "pt-3"
     : "text-center";
   const buttonExtraClass = isImageStudio
-    ? "min-h-[46px] min-w-[160px] text-sm"
+    ? "min-h-9 w-full text-sm"
     : isSidebarExpanded
     ? "min-w-[168px] text-sm"
     : isSidebarCollapsed
@@ -258,7 +258,7 @@ export default function PromptGenerator(props) {
               container: (provided) => ({
                 ...provided,
                 ...(isImageStudio
-                  ? { width: 0, flex: "1 1 0%" }
+                  ? { width: "100%", minWidth: 0 }
                   : isSidebarExpanded || isSidebarCollapsed
                   ? { width: "100%" }
                   : { width: "75%" }),
@@ -350,6 +350,7 @@ export default function PromptGenerator(props) {
 
       {/* ------------------ Prompt Textarea ------------------ */}
       <AutoExpandableTextarea
+        data-help-target={isImageStudio ? 'image-prompt' : 'studio-image-prompt'}
         onChange={(evt) => setPromptText(evt.target.value)}
         placeholder={uiText("Add prompt text here")}
         className={`${textareaShell} w-full m-auto rounded-2xl bg-transparent ${isImageStudio ? "px-4 py-3.5 text-sm" : "px-3 py-3"}`}

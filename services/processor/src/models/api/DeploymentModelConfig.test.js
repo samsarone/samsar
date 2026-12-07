@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { getDefaultUserInferenceModel } from '../../consts/InferenceModels.js';
 import {
   filterModelsForDeploymentAvailability,
   hasRuntimeGenBlazeCatalogRoute,
@@ -24,6 +25,7 @@ const ENV_KEYS = [
   'ALIBABA_API_ENDPOINT_TYPE',
   'FAL_API_KEY',
   'SAMSAR_API_KEY',
+  'SAMSAR_EXTERNAL_INFERENCE_ENABLED',
   'OPENROUTER_API_KEY',
   'SAMSAR_GENBLAZE_ENABLED',
   'SAMSAR_GENBLAZE_BASE_URL',
@@ -1141,4 +1143,39 @@ test('Kling 4 is discovered from fal credentials without reusing a GMI v3 route'
   assert.ok(!mergeRuntimeInferenceDeploymentAvailability({
     providers: ['gmicloud'], models: ['KLINGIMGTOVID3PRO'],
   }).models.includes('KLINGIMGTOVID4'));
+});
+
+test('standalone excludes disabled Samsar inference from defaults and saved routes while keeping media', (t) => {
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = {
+    SAMSAR_DEPLOYMENT_EDITION: 'standalone',
+    SAMSAR_EXTERNAL_INFERENCE_ENABLED: 'false',
+    SAMSAR_API_KEY: 'fixture',
+    SAMSAR_AVAILABLE_MODELS_PATH: path.join(os.tmpdir(), 'missing-samsar-availability-' + process.pid),
+    SAMSAR_MODEL_ADAPTER_PREFERENCES_PATH: path.join(os.tmpdir(), 'missing-samsar-priorities-' + process.pid),
+  };
+
+  const saved = {
+    providers: ['samsar'],
+    models: ['claude-fable-5.2', 'gpt-6.2-astra', 'HAPPYHORSEI2V'],
+    modelProviders: { 'claude-fable-5.2': 'samsar', 'gpt-6.2-astra': 'samsar' },
+    modelProviderPriority: { 'claude-fable-5.2': ['samsar', 'anthropic'], 'gpt-6.2-astra': ['samsar', 'openai'] },
+    actions: ['chat', 'assistant', 'video'],
+  };
+  const unavailable = mergeRuntimeInferenceDeploymentAvailability(saved);
+  assert.equal(getDefaultUserInferenceModel(), '');
+  assert.ok(!unavailable.models.includes('claude-fable-5.2'));
+  assert.ok(!unavailable.actions.includes('chat'));
+  assert.ok(unavailable.models.includes('HAPPYHORSEI2V'));
+
+  process.env.OPENAI_API_KEY = 'fixture';
+  const openAIOnly = mergeRuntimeInferenceDeploymentAvailability(saved);
+  assert.equal(getDefaultUserInferenceModel(), 'gpt-6.2-astra');
+  assert.equal(openAIOnly.modelProviders['gpt-6.2-astra'], 'openai');
+  assert.ok(!openAIOnly.modelProviderPriority['gpt-6.2-astra'].includes('samsar'));
+  assert.ok(!openAIOnly.models.includes('claude-fable-5.2'));
+
+  process.env.SAMSAR_EXTERNAL_INFERENCE_ENABLED = 'true';
+  assert.equal(getDefaultUserInferenceModel(), 'claude-fable-5.2');
 });

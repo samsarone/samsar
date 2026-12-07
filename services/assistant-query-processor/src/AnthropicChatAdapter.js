@@ -73,7 +73,7 @@ export function toAnthropicMessages(request = {}) {
   const effort = ['low', 'medium', 'high', 'xhigh'].includes(requestedEffort)
     ? requestedEffort : resolveInferenceEffort(request.model);
   const body = {
-    model: getClaudeProviderModel(request.model),
+    model: getClaudeProviderModel(request.model || CLAUDE_FABLE_52_MODEL),
     max_tokens,
     output_config: { effort },
     ...(system.length ? { system } : {}),
@@ -98,7 +98,7 @@ export function toAnthropicMessages(request = {}) {
   return body;
 }
 
-export function fromAnthropicMessage(response, requestedModel = CLAUDE_OPUS_55_MODEL) {
+export function fromAnthropicMessage(response, requestedModel = CLAUDE_FABLE_52_MODEL) {
   const text = (response.content || []).filter((block) => block.type === 'text')
     .map((block) => block.text).join('\n');
   const tool_calls = (response.content || []).filter((block) => block.type === 'tool_use')

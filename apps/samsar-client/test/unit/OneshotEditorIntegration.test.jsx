@@ -11,7 +11,7 @@ const harness = vi.hoisted(() => ({
   user: null, session: null, status: null, userFetching: false, userInitiated: true, standalone: false,
   getUserAPI: vi.fn(), openAlertDialog: vi.fn(), closeAlertDialog: vi.fn(),
 }));
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../../src/utils/environment.jsx', async (importOriginal) => ({
   ...await importOriginal(), get IS_STANDALONE_DEPLOYMENT() { return harness.standalone; },
 }));
@@ -43,6 +43,7 @@ vi.mock('ace-builds/src-noconflict/ext-language_tools', () => ({}));
 vi.mock('react-ace', () => ({ default: ({ value, onChange, readOnly }) => <textarea aria-label="JSON request" value={value} onChange={(event) => onChange?.(event.target.value)} readOnly={readOnly} /> }));
 
 beforeEach(() => {
+  axios.put.mockReset().mockImplementation(async (_url, body) => ({ data: body }));
   harness.standalone = false;
   harness.user = { _id: 'user-1', generationCredits: 2000, isEmailVerified: true };
   harness.userFetching = false;
@@ -92,7 +93,7 @@ describe('VidGenie project loading and wizard requests', () => {
     Object.assign(harness.session, { expressGenerationType: 'TEXT_TO_VIDEO', expressGenerationPending: true });
     await mountEditor();
     const filters = () => JSON.parse(screen.getByLabelText('Publication filters').textContent);
-    expect(filters()).toEqual({ inferenceModel: 'gemini-4-neon', videoModel: 'KLINGIMGTOVID4', language: 'en' });
+    expect(filters()).toEqual({ inferenceModel: 'gemini-4-neon', videoModel: 'HAPPYHORSEI2V', language: 'en' });
     const videoControl = screen.getByText('Video Model', { selector: 'p' }).parentElement;
     fireEvent.keyDown(within(videoControl).getByRole('combobox'), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('option', { name: 'RunwayML Gen 4.5' }));
@@ -140,9 +141,25 @@ describe('VidGenie project loading and wizard requests', () => {
     const control = screen.getByText('Max Duration').parentElement;
     fireEvent.keyDown(within(control).getByRole('combobox'), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('option', { name: '30 Secs' }));
-    expect(localStorage.getItem('defaultVidGPTDuration')).toBe('30');
+    await waitFor(() => expect(axios.put).toHaveBeenCalledWith(expect.stringContaining('/users/create_defaults'), { createDefaults: { duration: 30 } }, expect.any(Object)));
     await submitPrompt();
     expect(axios.post.mock.calls[0][1].input.duration).toBe(30);
+  });
+
+  it('restores the account’s saved Create models and square format in the wizard, JSON, and render request', async () => {
+    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'RUNWAYML');
+    harness.user.hasSavedCreateDefaults = true;
+    harness.user.createDefaults = {
+      inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4', duration: 120, aspectRatio: '1:1',
+    };
+    await mountEditor();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'JSON mode' })));
+    const expected = { inference_model: 'claude-opus-5.5', image_model: 'GPTIMAGE2.5', video_model: 'KLINGIMGTOVID4', duration: 120, aspect_ratio: '1:1' };
+    expect(JSON.parse(screen.getByRole('textbox', { name: 'JSON request' }).value)).toMatchObject(expected);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Wizard mode' })));
+    await submitPrompt();
+    expect(axios.post.mock.calls[0][1].input).toMatchObject(expected);
+    expect(axios.put).not.toHaveBeenCalled();
   });
 
   it('focuses create-origin renders on progress while preserving pause, resume and the full editor route', async () => {
@@ -267,14 +284,46 @@ describe('VidGenie project loading and wizard requests', () => {
     await mountEditor();
     await submitPrompt('  A river story.  ');
     expect(axios.post).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/v2\/video\/step\/text_to_video$/), expect.objectContaining({ input: expect.objectContaining({
-      session_id: 'project-1', prompt: 'A river story.', image_model: 'GPTIMAGE2.5', video_model: 'KLINGIMGTOVID4',
-      inference_model: 'claude-opus-5.5', duration: 60,
+      session_id: 'project-1', prompt: 'A river story.', image_model: 'GPTIMAGE2.5', video_model: 'HAPPYHORSEI2V',
+      inference_model: 'claude-fable-5.2', duration: 60,
       aspect_ratio: '16:9', tone: 'grounded', auto_render_full_video: true,
     }) }), expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer integration-token' }) }));
     expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/request-1\/status_detailed$/), expect.any(Object));
     expect(screen.getByLabelText('Generation progress')).toHaveTextContent('Generating project');
     expect(screen.getByRole('button', { name: 'Submit', exact: true })).toBeDisabled();
     expect(localStorage.getItem('vidgenieRequestStepMode:request-1')).toBeTruthy();
+  });
+
+  it('persists an explicitly selected inference model and restores it in a new editor', async () => {
+    harness.user.createDefaults = { inferenceModel: 'claude-fable-5.2', inferenceEffort: 'high' };
+    localStorage.setItem('vidgeniePreferencesV1', JSON.stringify({ inferenceModel: 'gemini-4-carbon' }));
+    axios.put.mockImplementation(async (_url, { createDefaults }) => {
+      harness.user.createDefaults = { ...harness.user.createDefaults, ...createDefaults };
+      return { data: { createDefaults: harness.user.createDefaults } };
+    });
+    const first = await mountEditor();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+    const model = screen.getByRole('combobox', { name: 'Claude model' });
+    expect(model).toHaveValue('claude-fable-5.2');
+    expect(axios.put).not.toHaveBeenCalled();
+    fireEvent.change(model, { target: { value: 'claude-opus-5.5' } });
+    await waitFor(() => expect(axios.put).toHaveBeenCalledWith(expect.stringContaining('/users/create_defaults'),
+      { createDefaults: { inferenceModel: 'claude-opus-5.5' } }, expect.any(Object)));
+    first.unmount();
+    await mountEditor();
+    await submitPrompt();
+    expect(axios.post.mock.calls[0][1].input.inference_model).toBe('claude-opus-5.5');
+  });
+
+  it('restores the previous inference model if saving the edit fails', async () => {
+    harness.user.createDefaults = { inferenceModel: 'claude-fable-5.2' };
+    axios.put.mockRejectedValueOnce(new Error('Preference write failed'));
+    await mountEditor();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+    const model = screen.getByRole('combobox', { name: 'Claude model' });
+    fireEvent.change(model, { target: { value: 'claude-opus-5.5' } });
+    await waitFor(() => expect(model).toHaveValue('claude-fable-5.2'));
+    expect(await screen.findByText('Unable to save Create defaults. Please try again.')).toBeVisible();
   });
 
   it.each(['gemini-4-carbon', 'gemini-4-neon'])('submits %s from the saved account choice without adding GPT/Claude effort', async (model) => {
@@ -352,7 +401,9 @@ describe('VidGenie project loading and wizard requests', () => {
     harness.user.generationCredits = 299;
     await mountEditor();
     expect(promptInput()).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Submit', exact: true })).toBeDisabled();
+    const submit = screen.getByRole('button', { name: 'Submit', exact: true });
+    expect(submit).toBeDisabled();
+    expect(submit.closest('[data-help-credit-blocked="true"]')).toBeInTheDocument();
   });
 });
 
@@ -575,6 +626,24 @@ describe('VidGenie image-list requests and JSON editor validation', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit', exact: true })); });
     expect(screen.getByText('Please add at least one image URL or upload an image.')).toBeVisible();
     expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it('only exposes guided help for controls in the current request mode', async () => {
+    await mountEditor();
+    const target = name => document.querySelector(`[data-help-target="vidgenie-${name}"]`);
+    expect(target('prompt')).toBe(promptInput());
+    expect(target('duration')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Image List to Video' }));
+    expect(target('images')).toBe(screen.getByRole('button', { name: 'Add image' }));
+    expect(target('video-model')).toBeVisible();
+    expect(target('duration')).toBeNull();
+    expect(target('prompt')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'JSON mode' }));
+    expect(target('json')).toContainElement(screen.getByRole('textbox', { name: 'JSON request' }));
+    expect(target('images')).toBeNull();
+    expect(target('video-model')).toBeNull();
   });
 
   it('submits ordered image URLs with descriptions through image_to_video', async () => {

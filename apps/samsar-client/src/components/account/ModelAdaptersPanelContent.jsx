@@ -221,7 +221,7 @@ function ProviderAdapterPriorityEditor({ enabled = false }) {
     <div className="space-y-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <h3 className="text-lg font-semibold">{uiText("Model Adapters")}</h3>
+          <h3 data-help-target="account-adapters" className="text-lg font-semibold">{uiText("Model Adapters")}</h3>
           <p className={`mt-1 max-w-3xl text-sm ${secondaryTextColor}`}>{uiText("Drag installed adapters into the order they should be attempted. The first adapter is used initially; later adapters are tried in order when Text to Video, Image List to Video, or Studio retries a supported model.")}</p>
           {formatUpdatedAt(updatedAt) ? (
             <p className={`mt-2 text-xs ${secondaryTextColor}`}>{uiText("Last saved {value0}", { value0: formatUpdatedAt(updatedAt) })}</p>

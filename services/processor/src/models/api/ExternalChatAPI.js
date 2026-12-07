@@ -4,7 +4,7 @@ import OpenAI from 'openai';
 import mongoose from 'mongoose';
 import { createHash } from 'crypto';
 
-import { DEFAULT_INFERENCE_MODEL, normalizeInferenceModel } from '../../consts/InferenceModels.js';
+import { getDefaultUserInferenceModel, normalizeInferenceModel } from '../../consts/InferenceModels.js';
 import ExternalAssistantRequest from '../../schema/ExternalAssistantRequest.js';
 import { createCompatibleChatCompletion } from '../ai_utils/OpenAICompat.js';
 import { getDBConnectionString } from '../DBString.js';
@@ -122,7 +122,7 @@ function getRequestedModel(payload = {}) {
     payload.providerOptions?.model ||
     payload.inference_model ||
     payload.inferenceModel ||
-    DEFAULT_INFERENCE_MODEL
+    getDefaultUserInferenceModel()
   );
 }
 

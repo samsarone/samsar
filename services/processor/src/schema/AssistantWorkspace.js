@@ -3,7 +3,7 @@ import { Schema, model } from 'mongoose';
 // Conversation state for pages without a video project. No knowledge/embedding data.
 const schema = new Schema({
   userId: { type: String, required: true },
-  workspace: { type: String, enum: ['audio'], required: true },
+  workspace: { type: String, enum: ['audio', 'create'], required: true },
   sessionMessages: { type: [Object], default: [] },
   assistantStream: { type: Object, default: null },
   assistantSessionVersion: { type: Number, default: 0 },

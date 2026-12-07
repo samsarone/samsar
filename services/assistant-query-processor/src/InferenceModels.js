@@ -1,6 +1,6 @@
 import { normalizeReasoningModel, getReasoningModelBase, isGPTModel, isClaudeModel, resolveInferenceEffort } from './ReasoningModels.js';
 export const GPT_56_SOL_INFERENCE_MODEL = 'gpt-6.2-astra';
-export const DEFAULT_INFERENCE_MODEL = GPT_56_SOL_INFERENCE_MODEL;
+export const DEFAULT_INFERENCE_MODEL = 'claude-fable-5.2';
 export const GPT_56_SOL_REASONING_EFFORT = 'high';
 export const GPT_56_SOL_XHIGH_REASONING_EFFORT = 'xhigh';
 export const GEMINI_4_CARBON_INFERENCE_MODEL = 'gemini-4-carbon';
@@ -106,9 +106,7 @@ export function normalizeInferenceModel(value) {
   const gptToken = typeof value === 'string' ? value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '';
   // Legacy GPT selections retain Astra compatibility.
   if (/^GPT(?:6ASTRA|56SOL|56|6)(?:HIGH|XHIGH|EXTRAHIGH)?$/.test(gptToken)) {
-    return /(?:XHIGH|EXTRAHIGH)$/.test(gptToken)
-      ? DEFAULT_INFERENCE_MODEL
-      : DEFAULT_INFERENCE_MODEL;
+    return /(?:XHIGH|EXTRAHIGH)$/.test(gptToken) ? `${GPT_56_SOL_INFERENCE_MODEL}-xhigh` : GPT_56_SOL_INFERENCE_MODEL;
   }
 
   const normalized = normalizeString(value).toLowerCase();
@@ -121,8 +119,8 @@ export function normalizeInferenceModel(value) {
     return CLAUDE_OPUS_55_INFERENCE_MODEL;
   }
 
-  if (normalized === DEFAULT_INFERENCE_MODEL || normalized.startsWith(`${DEFAULT_INFERENCE_MODEL}-`)) {
-    return DEFAULT_INFERENCE_MODEL;
+  if (normalized === GPT_56_SOL_INFERENCE_MODEL || normalized.startsWith(`${GPT_56_SOL_INFERENCE_MODEL}-`)) {
+    return GPT_56_SOL_INFERENCE_MODEL;
   }
 
   if (GEMINI_ALIASES.has(normalized)) {
@@ -180,5 +178,6 @@ export function getProviderModelForInferenceModel(value, { env = process.env } =
     return KIMI_K3_PROVIDER_MODEL;
   }
 
-  return DEFAULT_INFERENCE_MODEL;
+  const resolved = getReasoningModelBase(normalizeInferenceModel(value));
+  return isClaudeModel(resolved) ? resolved.replace(/(\d)\.(\d)/, '$1-$2') : resolved;
 }

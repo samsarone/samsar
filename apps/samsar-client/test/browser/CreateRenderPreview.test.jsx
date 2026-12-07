@@ -114,6 +114,90 @@ it('plays the focused live video and speech without replacing media when a rende
   await page.getByRole('button', { name: 'Pause preview', exact: true }).click();
 });
 
+it('shows the live render stage and expands the timeline without interrupting playback', async () => {
+  await page.viewport(375, 812);
+  scenario.status.expressGenerationStatus = { image_generation: 'COMPLETED', video_generation: 'IN_PROGRESS' };
+  const { container } = mount('light');
+  const progress = page.getByRole('progressbar', { name: 'Render status' });
+  await expect.element(progress).toBeVisible();
+  await expect.element(progress).toHaveAttribute('aria-valuenow', '50');
+  await expect.element(progress).toHaveAttribute('aria-valuetext', '50% Final Video Generation');
+  await expect.element(page.getByText('50% - Final Video Generation', { exact: true })).toBeVisible();
+  const timeline = page.getByRole('button', { name: 'Timeline', exact: true });
+  await expect.element(timeline).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Visuals', { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByText('Speech', { exact: true })).not.toBeInTheDocument();
+
+  await waitFor(() => expect(container.querySelector('main video')?.readyState).toBeGreaterThanOrEqual(2));
+  const video = container.querySelector('main video');
+  const audio = container.querySelector('main audio');
+  await page.getByRole('button', { name: 'Play preview', exact: true }).click();
+  await page.getByRole('button', { name: 'Unmute preview audio', exact: true }).click();
+  await waitFor(() => expect(audio.currentTime).toBeGreaterThan(0.1));
+
+  await timeline.click();
+  await expect.element(timeline).toHaveAttribute('aria-expanded', 'true');
+  await expect.element(page.getByText('Visuals', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('Audio', { exact: true })).toBeVisible();
+  await expect.element(page.getByText('Speech', { exact: true })).toBeVisible();
+  expect(screen.getByText('Visuals', { exact: true }).getBoundingClientRect().top).toBeGreaterThanOrEqual(video.getBoundingClientRect().bottom);
+  expect(container.querySelector('main video')).toBe(video);
+  expect(container.querySelector('main audio')).toBe(audio);
+  expect(video.paused).toBe(false);
+
+  await timeline.click();
+  await expect.element(timeline).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Visuals', { exact: true })).not.toBeInTheDocument();
+  expect(screen.queryByText('Speech', { exact: true })).not.toBeInTheDocument();
+  expect(container.querySelector('main video')).toBe(video);
+  expect(container.querySelector('main audio')).toBe(audio);
+  expect(video.paused).toBe(false);
+  expect(audio.paused).toBe(false);
+  await page.getByRole('button', { name: 'Pause preview', exact: true }).click();
+});
+
+it('adds subtitles to a completed video and follows the new render in the focused preview', async () => {
+  const sourceUrl = new URL(clipUrl, window.location.href).href;
+  const subtitledUrl = `${sourceUrl}?version=subtitled`;
+  Object.assign(scenario.session, { expressGenerationPending: false, videoLink: sourceUrl, speechLanguage: 'en' });
+  scenario.status = { status: 'COMPLETED', session_id: 'create-preview', result_url: sourceUrl };
+  const editorRequest = axios.get.getMockImplementation();
+  let editedStatus = { status: 'PENDING', session_id: 'subtitled-preview' };
+  axios.get.mockImplementation(async (url, options) => {
+    if (url.includes('/video_sessions/session_details?id=subtitled-preview')) {
+      return { data: { _id: 'subtitled-preview', isExpressGeneration: true, expressGenerationPending: true, layers: [] } };
+    }
+    if (url.endsWith('/subtitled-preview/status_detailed')) return { data: editedStatus };
+    return editorRequest(url, options);
+  });
+  axios.post.mockResolvedValue({ data: { session_id: 'subtitled-preview', request_id: 'subtitled-preview', status: 'PENDING' } });
+
+  mount('light');
+  await expect.element(page.getByRole('heading', { name: 'Your video is ready' })).toBeVisible();
+  const edit = page.getByRole('combobox', { name: 'Edit video', exact: true });
+  await expect.element(edit).toHaveValue('');
+  expect(Array.from(edit.element().options, option => option.value)).toEqual(
+    expect.arrayContaining(['subtitles', 'retranslate', 'reroll_layers'])
+  );
+  expect(screen.queryByRole('combobox', { name: 'Subtitle regeneration language' })).not.toBeInTheDocument();
+  await edit.selectOptions('subtitles');
+  await page.getByRole('combobox', { name: 'Subtitle regeneration language' }).selectOptions('ja');
+  await page.getByRole('button', { name: 'Generate / regenerate subtitles', exact: true }).click();
+  await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+  expect(axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/v2\/add_subtitles$/), {
+    input: expect.objectContaining({ videoSessionId: 'create-preview', subtitle_language: 'ja' }),
+  }, { headers: { Authorization: 'Bearer preview-browser-test' } });
+
+  await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/vidgenie/subtitled-preview?view=preview');
+  await expect.element(page.getByRole('heading', { name: 'Creating your video...' })).toBeVisible();
+  expect(screen.queryByRole('combobox', { name: 'Edit video' })).not.toBeInTheDocument();
+  await waitFor(() => expect(axios.get).toHaveBeenCalledWith(expect.stringMatching(/\/subtitled-preview\/status_detailed$/), expect.any(Object)));
+  editedStatus = { ...editedStatus, status: 'COMPLETED', result_url: subtitledUrl };
+  await screen.findByRole('heading', { name: 'Your video is ready' }, { timeout: 8500 });
+  await waitFor(() => expect(document.querySelector('main video')?.src).toBe(subtitledUrl));
+  await expect.element(edit).toHaveValue('');
+}, 12000);
+
 it.each([
   ['pending', '/vidgenie/create-preview?view=preview'],
   ['paused', '/vidgenie/create-preview?view=preview'],

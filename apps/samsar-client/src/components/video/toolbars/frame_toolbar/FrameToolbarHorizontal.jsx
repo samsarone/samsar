@@ -299,6 +299,7 @@ export default function FrameToolbarHorizontal({
                                     ensureLayerIndexVisible(i); // NEW: clicking also ensures visibility
                                   }}
                                   data-layer-id={layer._id} // helpful for debugging
+                                  data-help-target={isSelected && !isRenderPending ? 'studio-timeline' : undefined}
                                 >
                                   <div className="min-w-0 overflow-hidden px-1 text-center text-micro leading-tight">
                                     <div className="truncate font-semibold">{i + 1}</div>

@@ -44,9 +44,15 @@ beforeEach(() => {
 });
 
 describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', (_, Nav) => {
-  it.each(['/account', '/video/video-1'])('opens the app landing route from the logo on %s', async (path) => {
+  it.each([
+    ['/account', 'Account'], ['/account/usage', 'Usage'], ['/video/video-1', 'Studio'],
+    ['/video/share/token', 'Studio'], ['/vidgpt/legacy', 'VidGenie'],
+    ['/iamge/studio/legacy', 'Image Editor'], ['/external/studio?request=sample', 'Render status'],
+  ])('opens the app landing route from the labeled logo on %s', async (path, label) => {
     renderNav(Nav, path);
-    fireEvent.click(await screen.findByRole('button', { name: 'Samsar Studio' }));
+    const logo = await screen.findByRole('button', { name: `Samsar ${label}` });
+    expect(logo).toHaveTextContent(label);
+    fireEvent.click(logo);
     expect(screen.getByLabelText('Current route')).toHaveTextContent(/^\/$/);
     expect(createStudioSession).not.toHaveBeenCalled();
     expect(axios.post).not.toHaveBeenCalled();
@@ -59,6 +65,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
       fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Create' }));
       expect(screen.getByLabelText('Current route')).toHaveTextContent('/create');
+      expect(screen.getByRole('button', { name: 'Samsar Create' })).toHaveTextContent('Create');
       expect(mocks.openAlertDialog).not.toHaveBeenCalled();
       expect(createStudioSession).not.toHaveBeenCalled();
       expect(axios.post).not.toHaveBeenCalled();
@@ -68,7 +75,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
   it('uses the shared project navigation on Create', async () => {
     mocks.userState.user.email = 'creator@example.com';
     renderNav(Nav, '/create');
-    expect(screen.getByRole('button', { name: 'Samsar Studio' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Samsar Create' })).toBeInTheDocument();
     expect(screen.getByText('creator@example.com')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'View Projects' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /New Studio project|New image project|Audio actions/ })).not.toBeInTheDocument();
@@ -81,6 +88,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
   it('offers Create and the partner dashboard to external users', async () => {
     mocks.userState.user.isExternalUser = true;
     renderNav(Nav, '/external/studio');
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
     const menu = await screen.findByRole('menu', { name: 'View Projects' });
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent.trim())).toEqual(['Create', 'View Projects']);
@@ -94,6 +102,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
   it('keeps Create discoverable for guests without offering session actions', async () => {
     mocks.userState.user = null;
     renderNav(Nav, '/');
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
     const menu = await screen.findByRole('menu', { name: 'View Projects' });
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent.trim())).toEqual(['Create']);
@@ -110,7 +119,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
       fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
       const menu = await screen.findByRole('menu', { name: 'View Projects' });
       expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent.trim())).toEqual([
-        'Create', 'Studio', 'VidGenie', 'Image Editor', 'Audio Studio', 'View Projects',
+        'Create', 'Studio', 'VidGenie', 'View Projects',
       ]);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(mocks.openAlertDialog).not.toHaveBeenCalled();
@@ -123,7 +132,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
     ['Audio Studio', '/audio/studio'],
   ])('opens %s directly from another canvas', async (label, target) => {
     renderNav(Nav, '/vidgenie/video-1');
-    fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: label === 'Studio' ? 'View Projects' : 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: label, exact: true }));
     expect(screen.getByLabelText('Current route')).toHaveTextContent(target);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -138,7 +147,7 @@ describe.each([['desktop', TopNav], ['mobile', MobileTopNav]])('%s navigation', 
   ])('opens a default %s canvas on the first visit', async (label, target) => {
     localStorage.clear();
     renderNav(Nav, '/audio/studio');
-    fireEvent.click(await screen.findByRole('button', { name: 'View Projects' }));
+    fireEvent.click(await screen.findByRole('button', { name: label === 'Studio' ? 'View Projects' : 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: label, exact: true }));
     await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent(target));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

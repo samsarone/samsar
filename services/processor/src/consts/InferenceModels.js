@@ -1,4 +1,7 @@
 import { normalizeReasoningModel, getReasoningModelBase, isGPTModel, isClaudeModel, resolveInferenceEffort } from '../inference/ReasoningModels.js';
+import { isStandaloneEdition } from '../utils/EnvironmentUtils.js';
+import { filterModelsForDeploymentAvailability } from '../models/api/DeploymentModelConfig.js';
+
 export const INFERENCE_MODELS = Object.freeze({
   Inference: 'gpt-6.2-astra',
   BranchedInferenceExtraHigh: 'gpt-6.2-astra-xhigh',
@@ -40,8 +43,8 @@ export const INFERENCE_PROVIDER_MODEL_KEYS = Object.freeze({
   [INFERENCE_MODEL_KEYS.GPT_61_SOL]: 'gpt-6.1-sol',
 });
 
-export const DEFAULT_INFERENCE_MODEL = INFERENCE_MODEL_KEYS.GPT_56_SOL;
-export const DEFAULT_USER_INFERENCE_MODEL = INFERENCE_MODEL_KEYS.CLAUDE_OPUS_55;
+export const DEFAULT_INFERENCE_MODEL = INFERENCE_MODEL_KEYS.CLAUDE_FABLE_52;
+export const DEFAULT_USER_INFERENCE_MODEL = DEFAULT_INFERENCE_MODEL;
 export const GPT_56_SOL_XHIGH_INFERENCE_MODEL = INFERENCE_MODEL_KEYS.GPT_56_SOL_XHIGH;
 export const GPT_56_SOL_REASONING_EFFORT = INFERENCE_REASONING_EFFORTS.Inference;
 export const PUBLICATION_METADATA_INFERENCE_SETTINGS = Object.freeze({
@@ -77,7 +80,7 @@ export const KIMI_K3_PROVIDER_MODEL =
   INFERENCE_PROVIDER_MODEL_KEYS[KIMI_K3_INFERENCE_MODEL];
 
 export const SUPPORTED_INFERENCE_MODEL_VALUES = Object.freeze([
-  DEFAULT_INFERENCE_MODEL,
+  INFERENCE_MODEL_KEYS.GPT_56_SOL,
   GPT_56_SOL_XHIGH_INFERENCE_MODEL,
   GEMINI_4_CARBON_INFERENCE_MODEL,
   GEMINI_4_NEON_INFERENCE_MODEL,
@@ -94,7 +97,7 @@ export const SUPPORTED_INFERENCE_MODEL_VALUES = Object.freeze([
 export const INFERENCE_MODEL_OPTIONS = Object.freeze([
   Object.freeze({
     label: 'GPT 6.2 Astra High',
-    value: DEFAULT_INFERENCE_MODEL,
+    value: INFERENCE_MODEL_KEYS.GPT_56_SOL,
     providerModel: INFERENCE_MODELS.Inference,
     availabilityModel: INFERENCE_MODELS.Inference,
     reasoningEffort: INFERENCE_REASONING_EFFORTS.Inference,
@@ -290,10 +293,10 @@ export function normalizeSupportedInferenceModel(value) {
   }
 
   if (
-    normalized === DEFAULT_INFERENCE_MODEL ||
+    normalized === INFERENCE_MODEL_KEYS.GPT_56_SOL ||
     GPT_56_SOL_ALIAS_TOKENS.has(normalizeAliasToken(value))
   ) {
-    return DEFAULT_INFERENCE_MODEL;
+    return INFERENCE_MODEL_KEYS.GPT_56_SOL;
   }
 
   if (isGeminiCarbonAlias(value)) {
@@ -322,11 +325,11 @@ export function normalizeInferenceModel(value) {
   }
 
   const normalized = normalizeString(value).toLowerCase();
-  if (normalized.startsWith(`${DEFAULT_INFERENCE_MODEL}-`)) {
-    return DEFAULT_INFERENCE_MODEL;
+  if (normalized.startsWith(`${INFERENCE_MODEL_KEYS.GPT_56_SOL}-`)) {
+    return INFERENCE_MODEL_KEYS.GPT_56_SOL;
   }
 
-  return DEFAULT_INFERENCE_MODEL;
+  return getDefaultUserInferenceModel();
 }
 
 export function isOpenAIInferenceModel(value) {
@@ -364,10 +367,17 @@ export function getReasoningEffortForInferenceModel(value, requestedEffort = nul
 }
 
 export function getDefaultUserInferenceModel() {
-  return normalizeSupportedInferenceModel(
-    process.env.USER_INFERENCE_MODEL ||
-    process.env.DEFAULT_USER_INFERENCE_MODEL
-  ) || DEFAULT_USER_INFERENCE_MODEL;
+  const configured = normalizeSupportedInferenceModel(
+    process.env.USER_INFERENCE_MODEL || process.env.DEFAULT_USER_INFERENCE_MODEL,
+  );
+  if (!isStandaloneEdition()) return configured || DEFAULT_USER_INFERENCE_MODEL;
+
+  const available = filterModelsForDeploymentAvailability(
+    INFERENCE_MODEL_OPTIONS.filter((option) => option.exposeInCatalog !== false),
+  ).map((option) => option.value);
+  if (configured && available.includes(getReasoningModelBase(configured))) return configured;
+  if (available.includes(DEFAULT_USER_INFERENCE_MODEL)) return DEFAULT_USER_INFERENCE_MODEL;
+  return available[0] || '';
 }
 
 export function isGeminiInferenceModel(value) {
@@ -406,7 +416,7 @@ export function normalizeGeminiProviderModel(value) {
 }
 
 export function getProviderModelForInferenceModel(
-  value,
+  value = getDefaultUserInferenceModel(),
   { env = process.env } = {},
 ) {
   if (isGPTModel(value)) return getReasoningModelBase(value);

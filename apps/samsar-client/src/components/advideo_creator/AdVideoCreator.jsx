@@ -312,15 +312,8 @@ export default function AdVideoCreator() {
     }
   }, [selectedDurationOption]);
 
-  // Disable form if not premium or credits too low
-  const [isDisabled, setIsDisabled] = useState(false);
-  useEffect(() => {
-    if (!user || (!isStandaloneModelFilteringEnabled && user.generationCredits < 300)) {
-      setIsDisabled(true);
-    } else {
-      setIsDisabled(false);
-    }
-  }, [isStandaloneModelFilteringEnabled, user]);
+  const hasCreditShortfall = Boolean(user) && !isStandaloneModelFilteringEnabled && user.generationCredits < 300;
+  const isDisabled = !user || hasCreditShortfall;
 
   // Cleanup any polling on unmount
   useEffect(() => {
@@ -629,6 +622,7 @@ export default function AdVideoCreator() {
           {/* Button to trigger multiple image uploads */}
           <button
             type="button"
+            data-help-target="ad-photos"
             onClick={() => fileInputRef.current?.click()}
             title={
               uploadedImageFiles && uploadedImageFiles.length
@@ -761,12 +755,13 @@ export default function AdVideoCreator() {
               : "w-full bg-gray-50 text-black pl-4 pt-4 p-2 rounded mt-4"
           }
           placeholder={uiText("Enter a topic for your story-video, e.g.:\n\"A 1-minute journey through the cosmos\"", {  })}
+          data-help-target="ad-brief"
           name="promptText"
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
         />
         <div className="mt-4 relative">
-          <div className="flex justify-center">
+          <div className="flex justify-center" data-help-credit-blocked={renderState === 'idle' && hasCreditShortfall || undefined}>
             <CommonButton
               type="submit"
               isDisabled={isFormDisabled || isSubmitting}

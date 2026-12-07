@@ -737,7 +737,7 @@ export default function EditorHome(props) {
     <CommonContainer resetSession={resetSession}>
       <div className='m-auto'>
         <div className='block'>
-          <div className='w-[5%] bg-[#181b24] inline-block'>
+          <div data-help-target="legacy-edit-tools" className='w-[5%] bg-[#181b24] inline-block'>
             <ActionToolbar
               setCurrentAction={setCurrentAction}
               setCurrentViewDisplay={setCurrentViewDisplay}

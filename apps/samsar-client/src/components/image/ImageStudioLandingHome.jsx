@@ -1,12 +1,12 @@
 import PageSkeletonLoader from '../common/PageSkeletonLoader.jsx';
 import { DEFAULT_IMAGE_MODEL } from '../../utils/generationDefaults.mjs';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 
 import { useAlertDialog } from '../../contexts/AlertDialogContext.jsx';
-import { useColorMode } from '../../contexts/ColorMode.jsx';
+import { getCanvasDimensionsForAspectRatio } from '../../utils/canvas.jsx';
 import { useUser } from '../../contexts/UserContext.jsx';
 import { getHeaders } from '../../utils/web.jsx';
 import { CURRENT_TOOLBAR_VIEW, IMAGE_EDIT_MODEL_TYPES } from '../../constants/Types.ts';
@@ -20,18 +20,10 @@ const PROCESSOR_API = import.meta.env.VITE_PROCESSOR_API;
 const DEFAULT_GENERATION_MODEL = DEFAULT_IMAGE_MODEL;
 const DEFAULT_EDIT_MODEL = `${DEFAULT_IMAGE_MODEL}EDIT`;
 
-const getAspectRatioValue = (ratio) => {
-  if (!ratio) return '1 / 1';
-  const [w, h] = ratio.split(':').map((val) => Number(val));
-  if (!w || !h) return '1 / 1';
-  return `${w} / ${h}`;
-};
-
 export default function ImageStudioLandingHome() {
   useUiLanguage();
   const { user, userFetching, userInitiated } = useUser();
   const { openAlertDialog } = useAlertDialog();
-  const { colorMode } = useColorMode();
   const navigate = useNavigate();
 
   const [currentView, setCurrentView] = useState(CURRENT_TOOLBAR_VIEW.SHOW_GENERATE_DISPLAY);
@@ -113,61 +105,21 @@ export default function ImageStudioLandingHome() {
     redirectToLastSession();
   }, [userInitiated, userFetching, user, navigate]);
 
-  const aspectRatioStyle = useMemo(() => getAspectRatioValue(aspectRatio), [aspectRatio]);
-
-  const mainWorkspaceShell =
-    `text-fg ${colorMode === 'dark' ? 'bg-[#0c0d12]' : 'bg-gradient-to-br from-[#e9edf7] via-[#eef3fb] to-white'}`;
-  const toolbarShell =
-    `bg-surface border-l border-line ${colorMode === 'dark' ? 'shadow-[0_1px_0_rgba(255,255,255,0.04)]' : ''}`;
-  const canvasSurface =
-    colorMode === 'dark'
-      ? 'bg-[#181b24] border border-[#3a4050] shadow-[0_20px_50px_rgba(0,0,0,0.55)]'
-      : 'bg-[#f1f5f9] border border-slate-300';
-  const placeholderSurface =
-    `bg-gradient-to-br border border-line-strong ${colorMode === 'dark' ? 'from-[#081426] via-[#0e2238] to-[#10253a]' : 'from-white via-[#f1f5f9] to-[#e2e8f0]'}`;
-  const accentSurface =
-    colorMode === 'dark'
-      ? 'bg-gradient-to-r from-[#ff4655]/20 to-[#f6c453]/20 border border-[#f6c453]/35'
-      : 'bg-rose-200/60 border border-rose-200';
-  const mutedSurface =
-    colorMode === 'dark' ? 'bg-slate-700/30 border border-slate-600/30' : 'bg-slate-200/70 border border-slate-200';
-
   if (!userInitiated || userFetching || user?._id) return <PageSkeletonLoader page="image" />;
 
+  const dimensions = getCanvasDimensionsForAspectRatio(aspectRatio);
   return (
-    <CommonContainer>
-      <div className={`${mainWorkspaceShell} block min-h-screen`}>
-        <div className="text-center w-[82%] inline-block h-[100vh] overflow-scroll m-auto mb-8 align-top">
-          <div className="min-h-[80vh] flex items-center justify-center">
-            <div className={`relative ${canvasSurface} rounded-xl p-4 pb-8 inline-block w-full max-w-5xl`}>
-              <div
-                className={`w-full rounded-xl ${placeholderSurface} mx-auto overflow-hidden`}
-                style={{ aspectRatio: aspectRatioStyle }}
-              >
-                <div className="w-full h-full p-6 flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <div className="flex gap-3">
-                      <div className={`h-10 w-32 rounded-full ${mutedSurface}`} />
-                      <div className={`h-10 w-24 rounded-full ${accentSurface}`} />
-                    </div>
-                    <div className={`h-8 w-24 rounded-full ${mutedSurface}`} />
-                  </div>
-                  <div className="flex-1 flex items-center justify-center">
-                    <div className={`h-48 w-48 rounded-3xl ${accentSurface}`} />
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className={`h-10 rounded-lg ${mutedSurface}`} />
-                    <div className={`h-10 rounded-lg ${mutedSurface}`} />
-                    <div className={`h-10 rounded-lg ${mutedSurface}`} />
-                  </div>
-                </div>
-              </div>
-              <div className="absolute inset-0 pointer-events-none rounded-xl" />
-            </div>
-          </div>
-        </div>
-        <div className={`w-[18%] inline-block align-top pt-[60px] ${toolbarShell}`}>
-          <div className="pointer-events-none opacity-60">
+    <CommonContainer responsiveNavigation>
+      <div className="media-editor-workspace">
+        <main className="grid min-h-0 min-w-0 place-items-center overflow-hidden [container-type:size]">
+          <div aria-hidden="true" className="rounded-sm border border-line bg-surface-sunken shadow-lg"
+            style={{
+              aspectRatio: dimensions.width / dimensions.height,
+              width: `min(100cqw, ${100 * dimensions.width / dimensions.height}cqh, ${dimensions.width}px)`,
+            }} />
+        </main>
+        <div className="media-editor-tools app-panel rounded-xl border">
+          <fieldset disabled className="pointer-events-none min-w-0 opacity-60">
             <ImageEditorToolbar
               currentViewDisplay={currentView}
               setCurrentViewDisplay={setCurrentView}
@@ -193,7 +145,7 @@ export default function ImageStudioLandingHome() {
               onDownloadSimple={() => {}}
               onDownloadAdvanced={() => {}}
             />
-          </div>
+          </fieldset>
         </div>
       </div>
     </CommonContainer>

@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "react-toastify";
 
+import GuidedHelpPreferences from "../guidedHelp/GuidedHelpPreferences.jsx";
 import SecondaryButton from "../common/SecondaryButton.tsx";
 import { useColorMode } from "../../contexts/ColorMode.jsx";
 import { useUser } from "../../contexts/UserContext.jsx";
@@ -36,7 +37,7 @@ import { useInferenceModelAvailability } from '../../hooks/useInferenceModelAvai
 import { useDeploymentModelAvailability } from '../../hooks/useDeploymentModelAvailability.js';
 import { isImageModelAllowedForDeploymentScope } from '../../utils/imageModelAvailability.mjs';
 import { isVideoModelAllowedForDeploymentScope } from '../../utils/videoModelAvailability.mjs';
-import { resolveGenerationModelDefaults } from '../../utils/generationDefaults.mjs';
+import { resolveDefaultTextModel, resolveGenerationModelDefaults } from '../../utils/generationDefaults.mjs';
 import GeminiModelSelect from '../common/GeminiModelSelect.jsx';
 import CreateDefaultsSettings from './CreateDefaultsSettings.jsx';
 
@@ -320,7 +321,9 @@ export default function SettingsPanelContent(props) {
     resolveSettingsTabFromPath(location.pathname)
   );
   const [username, setUsername] = useState(user.username || "");
-  const [generationModels, setGenerationModels] = useState(() => resolveGenerationModelDefaults(user));
+  const { inferenceModelOptions, modelValues, isLoading: inferenceModelsLoading } = useInferenceModelAvailability();
+  const defaultTextModel = resolveDefaultTextModel(modelValues);
+  const [generationModels, setGenerationModels] = useState(() => resolveGenerationModelDefaults(user, defaultTextModel));
   const [backingTrackModel, setBackingTrackModel] = useState(
     normalizeBackingTrackModelValue(user.backingTrackModel)
   );
@@ -348,7 +351,6 @@ export default function SettingsPanelContent(props) {
     source: googleSpeakersSource,
   } = useGoogleTTSSpeakers();
   const { audioAvailability } = useAudioProviderAvailability();
-  const { inferenceModelOptions, isLoading: inferenceModelsLoading } = useInferenceModelAvailability();
   const {
     isStandaloneDeployment,
     isLoading: generationModelsLoading,
@@ -405,12 +407,15 @@ export default function SettingsPanelContent(props) {
     if (!user) return;
 
     setUsername(user.username || "");
-    setGenerationModels(resolveGenerationModelDefaults(user));
     setBackingTrackModel(normalizeBackingTrackModelValue(user.backingTrackModel));
     setFontPreferences(mergeFontPreferencesWithDefaults(user.fontPreferences));
     setSpeakerOptions(normalizeSpeakerOptionsState(user.speakerOptions));
     setCustomAdapters(normalizeCustomAdaptersForForm(user.custom_adapters));
   }, [user]);
+
+  useEffect(() => {
+    setGenerationModels(resolveGenerationModelDefaults(user, defaultTextModel));
+  }, [user, defaultTextModel]);
 
   useEffect(() => {
     const nextTab = resolveSettingsTabFromPath(location.pathname);
@@ -507,7 +512,7 @@ export default function SettingsPanelContent(props) {
 
     const saved = await updateUserDetails(updatedDetails);
     if (saved === false) return;
-    const previousDefaults = resolveGenerationModelDefaults(user);
+    const previousDefaults = resolveGenerationModelDefaults(user, defaultTextModel);
     if (generationModels.imageModel !== previousDefaults.imageModel) {
       localStorage.setItem('defaultVidGPTImageGenerationModel', generationModels.imageModel);
       localStorage.setItem('defaultImageModel', generationModels.imageModel);
@@ -721,7 +726,7 @@ export default function SettingsPanelContent(props) {
           <h2 className="text-xl font-semibold">{uiText("Settings")}</h2>
           <p className={`text-sm ${secondaryTextColor}`}>{uiText("Manage your workspace defaults, agent voices, and account security.")}</p>
         </div>
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        <div data-help-target="settings-tabs" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
           {SETTINGS_TABS.map((tab) => (
             <SettingsTabButton
               key={tab.key}
@@ -735,6 +740,8 @@ export default function SettingsPanelContent(props) {
       </div>
 
       {activeTab === "defaults" && <CreateDefaultsSettings />}
+
+      {activeTab === "general" && <GuidedHelpPreferences />}
 
       {activeTab === "general" && (
         <form onSubmit={handleUpdateUserDetails}>
@@ -755,6 +762,7 @@ export default function SettingsPanelContent(props) {
                   {t("account.preferredLanguageLabel")}
                 </label>
                 <select
+                  data-help-target="settings-language"
                   id="settings-preferred-language"
                   value={preferredLanguage}
                   onChange={(e) => setLanguage(e.target.value)}

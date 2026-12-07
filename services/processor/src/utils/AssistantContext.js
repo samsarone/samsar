@@ -1,5 +1,6 @@
 // UI hints are bounded reference data, never authorization or model instructions.
 const views = {
+  create: ['compose'],
   vidgenie: ['initial', 'rendering', 'review', 'complete', 'error'],
   video: ['timeline', 'edit', 'audio', 'image', 'text', 'animate', 'export'],
   audio: ['generate', 'join', 'library'],
@@ -15,6 +16,12 @@ export function normalizeAssistantContext(value) {
   if (typeof value.draft === 'string') context.draft = text(value.draft, 4000);
   for (const field of ['selectedModel', 'selectedImageModel', 'selectedVideoModel']) {
     if (typeof value[field] === 'string' && /^[a-zA-Z0-9._:-]{1,100}$/.test(value[field])) context[field] = value[field];
+  }
+  if (page === 'create') {
+    if ([10, 30, 60, 90, 120, 180].includes(value.duration)) context.duration = value.duration;
+    if (['16:9', '9:16', '1:1'].includes(value.aspectRatio)) context.aspectRatio = value.aspectRatio;
+    if (['auto', 'en', 'th', 'ja'].includes(value.language)) context.language = value.language;
+    return context;
   }
   if (typeof value.selectedLayerId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value.selectedLayerId)) context.selectedLayerId = value.selectedLayerId;
   if (['image', 'text', 'shape', 'music', 'speech', 'sound', 'sound_effect', 'video'].includes(value.selectedItemType)) context.selectedItemType = value.selectedItemType;

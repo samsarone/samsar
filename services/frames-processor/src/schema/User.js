@@ -83,9 +83,9 @@ const userSchema = new Schema({
 
   userApiKeys: [UserAPIKey],
 
-  selectedInferenceModel: { type: String, default: 'gpt-6.2-astra' },
+  selectedInferenceModel: { type: String, default: 'claude-fable-5.2' },
 
-  selectedAssistantModel: { type: String, default: 'gpt-6.2-astra' },
+  selectedAssistantModel: { type: String, default: 'claude-fable-5.2' },
 
   selectedNotifyOnCompletion: { type: Boolean, default: false },
 
@@ -110,9 +110,9 @@ const userSchema = new Schema({
 
   backingTrackModel: { type: String, default: 'LYRIA3' },
 
-  agentVideoModel: { type: String, default: 'RUNWAYML' },
+  agentVideoModel: { type: String, default: 'HAPPYHORSEI2V' },
 
-  agentImageModel: { type: String, default: 'IMAGEN4' },
+  agentImageModel: { type: String, default: 'GPTIMAGE2.5' },
 
   defaultAgentDuration: { type: Number, default: 30 }, // in seconds
 

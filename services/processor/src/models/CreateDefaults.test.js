@@ -10,16 +10,16 @@ import { getCreateDefaultModelValues, validateCreateDefaults } from './CreateDef
 import videoRouter from '../routes/api/video.js';
 
 const available = {
-  inferenceModel: ['claude-opus-5.5', 'gpt-6.2-astra', 'gemini-4-neon'],
+  inferenceModel: ['claude-fable-5.2', 'claude-opus-5.5', 'gpt-6.2-astra', 'gemini-4-neon'],
   imageModel: ['GPTIMAGE2.5', 'SEEDREAM'],
-  videoModel: ['KLINGIMGTOVID4', 'RUNWAYML'],
+  videoModel: ['HAPPYHORSEI2V', 'KLINGIMGTOVID4', 'RUNWAYML'],
 };
 
 test('unsaved Create defaults inherit legacy model preferences without mutating the user', () => {
   assert.deepEqual(resolveCreateDefaults(), SYSTEM_CREATE_DEFAULTS);
   const user = { selectedInferenceModel: 'gpt-6.2-astra-xhigh', agentImageModel: 'GPTIMAGE2', agentVideoModel: 'KLINGIMGTOVID3PRO' };
   const before = structuredClone(user);
-  assert.deepEqual(resolveCreateDefaults(user), { ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', inferenceEffort: 'xhigh' });
+  assert.deepEqual(resolveCreateDefaults(user), { ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', videoModel: 'KLINGIMGTOVID4', inferenceEffort: 'xhigh' });
   assert.deepEqual(user, before);
   const hydrated = User.hydrate({ selectedInferenceModel: 'gpt-6.2-astra-xhigh' });
   assert.equal(resolveCreateDefaults(hydrated).inferenceEffort, 'xhigh');
@@ -32,6 +32,7 @@ test('schema serializes Create defaults independently from other generation pref
   assert.equal(new User().createDefaults, undefined);
   assert.equal(resolveCreateDefaults(user).inferenceModel, SYSTEM_CREATE_DEFAULTS.inferenceModel);
   assert.equal(formatUserClientProfile(user).createDefaults.duration, 90);
+  assert.equal(formatUserClientProfile(user).hasSavedCreateDefaults, true);
   assert.equal(formatPublicUserProfile(user).createDefaults, undefined);
 });
 
@@ -42,6 +43,7 @@ test('profile bootstrap exposes resolved defaults for legacy accounts without pe
   });
   assert.equal(user.createDefaults, undefined);
   assert.equal(user.isModified(), false);
+  assert.equal(formatUserClientProfile(user).hasSavedCreateDefaults, false);
 });
 
 test('partial saves keep the other dedicated defaults and normalize supported model aliases', () => {
@@ -86,4 +88,25 @@ test('Create model validation follows the public text-to-video catalog in hosted
       videoModel: catalog.video_models.map((option) => option.value),
     });
   }
+});
+
+
+test('implicit standalone defaults follow configured models while explicit account settings survive catalog changes', (t) => {
+  const original = process.env;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'samsar-standalone-defaults-'));
+  t.after(() => { process.env = original; fs.rmSync(directory, { recursive: true, force: true }); });
+  const catalog = path.join(directory, 'available.json');
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone', SAMSAR_AVAILABLE_MODELS_PATH: catalog };
+  const saveCatalog = (models) => fs.writeFileSync(catalog, JSON.stringify({ models }));
+  saveCatalog(['gpt-6.2-astra', 'GPTIMAGE2.5', 'RUNWAYML']);
+  const standalone = { ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', videoModel: 'RUNWAYML' };
+  assert.deepEqual(resolveCreateDefaults(), standalone);
+  assert.equal(new User().selectedAssistantModel, 'gpt-6.2-astra');
+  assert.deepEqual(formatUserClientProfile(User.hydrate({})).createDefaults, standalone);
+  saveCatalog(['gpt-6.2-astra', 'claude-fable-5.2', 'GPTIMAGE2.5', 'HAPPYHORSEI2V']);
+  assert.deepEqual(resolveCreateDefaults(), SYSTEM_CREATE_DEFAULTS);
+  assert.deepEqual(resolveCreateDefaults({ createDefaults: standalone }), standalone);
+  saveCatalog([]);
+  assert.equal(resolveCreateDefaults().inferenceModel, '');
+  assert.equal(resolveCreateDefaults().videoModel, '');
 });

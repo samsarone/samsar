@@ -55,12 +55,6 @@ export default function VideoCanvasOverlay(props) {
     : isPortraitCanvas
     ? Math.min(560, Math.max(360, canvasWidth * 0.96))
     : Math.min(660, Math.max(420, canvasWidth * 0.9));
-  const imageStudioTopOffset = isPortraitCanvas
-    ? Math.min(140, Math.max(36, canvasHeight * 0.18))
-    : isLandscapeCanvas
-    ? Math.min(100, Math.max(24, canvasHeight * 0.13))
-    : Math.min(120, Math.max(30, canvasHeight * 0.16));
-  const overlayCardMaxHeight = `calc(100% - ${imageStudioTopOffset + 16}px)`;
   const videoStudioPanelWidth = isLandscapeCanvas
     ? Math.min(560, Math.max(400, canvasWidth * 0.6))
     : Math.min(480, Math.max(360, canvasWidth * 0.84));
@@ -135,33 +129,30 @@ export default function VideoCanvasOverlay(props) {
     const overlayTitle = isImageStudioOverlay
       ? uiText("Start this canvas")
       : uiText("Start this frame");
-    const overlaySubtitle = isImageStudioOverlay
-      ? uiText("Generate the first image directly on the Image Studio canvas.")
-      : uiText("Generate media directly on canvas");
     return (
       <div
         data-studio-blank-overlay
         data-overlay-layout={overlayLayout}
         className={`absolute inset-0 z-[320] flex justify-center pointer-events-none ${
           isImageStudioOverlay
-            ? "items-start overflow-visible px-3 pb-4"
+            ? "items-center overflow-hidden p-1.5 sm:p-3"
             : `items-start overflow-visible rounded-[inherit] ${videoOverlayBackdrop}`
         }`}
-        style={isImageStudioOverlay ? { paddingTop: `${imageStudioTopOffset}px` } : undefined}
+        style={isImageStudioOverlay ? { zoom: "var(--image-overlay-zoom, 1)" } : undefined}
       >
         <div
           data-studio-blank-overlay-content
           className={`pointer-events-auto relative z-[321] flex min-h-0 flex-col text-left ${
             isImageStudioOverlay
-              ? `${overlaySurface} rounded-[28px] px-5 py-5`
+              ? `${overlaySurface} rounded-xl p-2.5 sm:p-3`
               : `sticky top-3 overflow-hidden p-3 ${
                   isPortraitCanvas ? "h-full w-full" : ""
                 }`
           }`}
           style={isImageStudioOverlay ? {
             width: `${overlayCardWidth}px`,
-            maxWidth: "calc(100% - 24px)",
-            maxHeight: overlayCardMaxHeight,
+            maxWidth: "100%",
+            maxHeight: "100%",
           } : {
             width: isPortraitCanvas ? "100%" : `${videoStudioPanelWidth}px`,
             maxWidth: "calc(100% - 24px)",
@@ -169,22 +160,20 @@ export default function VideoCanvasOverlay(props) {
             maxHeight: `${videoStudioPanelMaxHeight}px`,
           }}
         >
-          <div className={`flex shrink-0 items-start justify-between gap-3 ${isImageStudioOverlay ? "mb-5" : "mb-2"}`}>
+          <div className="mb-2 flex shrink-0 items-start justify-between gap-3">
             <div className={headerTextLayout}>
               <div className={isImageStudioOverlay ? "text-base font-semibold" : "text-sm font-semibold"}>{overlayTitle}</div>
-              <div className={`${isImageStudioOverlay ? "text-sm" : "text-xs"} ${subText}`}>
-                {overlaySubtitle}
-              </div>
+              {!isImageStudioOverlay && <div className={`text-xs ${subText}`}>{uiText("Generate media directly on canvas")}</div>}
             </div>
 
             <button
               type="button"
               onClick={onCloseOverlay}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-full ${isImageStudioOverlay ? "px-4 py-2 text-sm" : "px-3 py-1.5 text-xs"} font-semibold transition-colors duration-150 ${closeButtonColor}`}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full ${isImageStudioOverlay ? "p-2" : "px-3 py-1.5 text-xs"} font-semibold transition-colors duration-150 ${closeButtonColor}`}
               aria-label={uiText("Close overlay")}
             >
               <FaTimes size={isImageStudioOverlay ? 14 : 12} />
-              <span>{uiText("Close")}</span>
+              {!isImageStudioOverlay && <span>{uiText("Close")}</span>}
             </button>
           </div>
 
@@ -197,6 +186,7 @@ export default function VideoCanvasOverlay(props) {
               >{uiText("Generate Image")}</button>
               <button
                 type="button"
+                data-help-target={selectedTab === 'image' ? 'studio-video-tools' : undefined}
                 className={`w-full whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold text-center transition-colors duration-150 ${selectedTab === "video" ? tabActive : tabBase}`}
                 onClick={() => setSelectedTab("video")}
               >{uiText("Generate Video")}</button>

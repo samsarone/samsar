@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { __testOnly__, removeLayerInSession } from './ExpressListener.js';
 import { assessLipSyncFallback, assessLipSyncStage } from './ai_video/LipSyncStage.js';
+import VideoSession from './schema/VideoSession.js';
 
 function reflowFixture({ failed = [], failSave = false } = {}) {
   const scenes = Array.from({ length: 13 }, (_, i) => ({ visual: `Original scene ${i}`, duration: 10, type: 'narration' }));
@@ -174,6 +175,26 @@ test('completed AI-video layers are preserved during delete/reflow', () => {
     hasAiVideoLayer: true,
     aiVideoRemoteLink: 'https://static.samsar.one/video.mp4',
   }), false);
+});
+
+test('orphan recovery persists the reflow flag on hydrated layers', () => {
+  for (const originalFlag of [{ processVideoGenerationFailed: false }, {}]) {
+    const session = VideoSession.hydrate({ layers: [{
+      layerAiVideoType: 'sound_effect',
+      aiVideoGenerationPending: true,
+      aiVideoGenerationStatus: 'PENDING',
+      imageSession: { activeGeneratedImage: 'scene.png' },
+      ...originalFlag,
+    }] });
+    const layer = session.layers[0];
+    layer.aiVideoGenerationPending = false;
+    layer.aiVideoGenerationStatus = 'FAILED';
+    layer.processVideoGenerationFailed = true;
+
+    const saved = VideoSession.hydrate(session.toObject()).layers[0];
+    assert.equal(__testOnly__.getFailedRequiredAiVideoLayer([saved]), null);
+    assert.equal(__testOnly__.shouldRemoveLayerDuringDeleteReflow(saved), true);
+  }
 });
 
 test('managed individual AI-video failure continues to delete/reflow instead of failing the session', () => {

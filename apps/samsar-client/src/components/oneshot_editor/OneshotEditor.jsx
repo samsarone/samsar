@@ -1,3 +1,4 @@
+import { useCreationPreferences } from '../../hooks/useCreationPreferences.js';
 import { consumeInitialSessionDetails } from '../../utils/sessionDetailsRequest.js';
 import { canFallbackToVideoStatus, getTimelineVideoRevision } from '../../utils/sessionLoadingPolicy.mjs';
 import { VIDGENIE_EDITOR_CLASS, VIDGENIE_CARD_CLASS } from './vidgenieLayout.js';
@@ -7,7 +8,7 @@ import { normalizeRerollLayerIndexes, getRerollCandidateLayers, getRerollLocalCr
 import { vidgenieAssistantContext } from '../../utils/assistantContext.js';
 import { getUiLanguage } from '../../utils/localization.js';
 import { normalizeKlingModelKey } from '../../utils/KlingModel.mjs';
-import { DEFAULT_CREATE_DURATION, DEFAULT_TEXT_MODEL, DEFAULT_VIDEO_MODEL, DEFAULT_IMAGE_MODEL, resolveCreateDefaults, resolvePreferredGenerationModelOption } from '../../utils/generationDefaults.mjs';
+import { DEFAULT_CREATE_DURATION, DEFAULT_TEXT_MODEL, DEFAULT_VIDEO_MODEL, DEFAULT_IMAGE_MODEL, CREATE_ASPECT_RATIOS, resolveDefaultTextModel, resolvePreferredGenerationModelOption } from '../../utils/generationDefaults.mjs';
 import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
@@ -69,7 +70,6 @@ import ModelAdapterSelect from '../common/ModelAdapterSelect.jsx';
 import SingleSelect from '../common/SingleSelect.jsx';
 import InferenceEffortSelect, {
   getInferenceEffortOption,
-  inferSavedInferenceEffort,
 } from '../common/InferenceEffortSelect.jsx';
 import ProgressIndicator from './ProgressIndicator.jsx';
 import AssistantHome from '../assistant/AssistantHome.jsx';
@@ -78,7 +78,7 @@ import PublishOptionsDialog from '../video/toolbars/frame_toolbar/PublishOptions
 import VidgenieSkeletonLoader from './VidgenieSkeletonLoader.jsx';
 import { rememberSessionLoadingLayout } from '../../utils/sessionLoadingLayout.js';
 import VideoEditAdvancedDialog from '../video/advanced/VideoEditAdvancedDialog.jsx';
-import { PURCHASE_CREDITS_ROUTE } from '../account/PurchaseCreditsPromptDialog.jsx';
+import { getHelpBillingPath, isWalletShortfall } from '../guidedHelp/creditEvents.js';
 
 import {
   IMAGE_GENERAITON_MODEL_TYPES,
@@ -142,7 +142,6 @@ import { KLING_IMAGE_V4_MODEL_KEY } from '../../utils/KlingImageModel.mjs';
 import useRealtimeTranscription from '../../hooks/useRealtimeTranscription.js';
 import { useDeploymentModelAvailability } from '../../hooks/useDeploymentModelAvailability.js';
 import { useInferenceModelAvailability } from '../../hooks/useInferenceModelAvailability.js';
-import { getHydratedInferenceEffortPreferenceUpdate } from './vidgenieInferenceEffort.mjs';
 
 import 'react-tooltip/dist/react-tooltip.css';
 import 'react-toastify/dist/ReactToastify.css';
@@ -247,8 +246,6 @@ const VIDGENIE_VIDEO_MODEL_LABELS = {
   KLINGIMGTOVID4: 'Kling 4',
   HAPPYHORSEI2V: 'Happy Horse 1.1 I2V',
 };
-const VIDGENIE_TEXT_VIDEO_MODEL_STORAGE_KEY = 'defaultVIdGPTVideoGenerationModel';
-const VIDGENIE_IMAGE_LIST_VIDEO_MODEL_STORAGE_KEY = 'defaultVidgenieImageListVideoGenerationModel';
 const VIDGENIE_IMAGE_LIST_VIDEO_MODEL_ORDER = [
   'RUNWAYML',
   'VEO3.1I2V',
@@ -290,7 +287,7 @@ const IMAGE_LIST_TO_VIDEO_VIDEO_MODEL_KEYS = [
   'CUSTOM_IMAGE_TO_VIDEO',
 ];
 const DEFAULT_INFERENCE_MODEL = DEFAULT_TEXT_MODEL;
-const JSON_MODE_ASPECT_RATIOS = ['16:9', '9:16'];
+const JSON_MODE_ASPECT_RATIOS = CREATE_ASPECT_RATIOS;
 const JSON_MODE_VIDEO_MODEL_SUB_TYPES = ['anime', '3d_animation', 'clay', 'comic', 'cyberpunk'];
 const GENERATION_STEP_MODE_ONE_STEP = 'one_step';
 const GENERATION_STEP_MODE_TWO_STEP = 'two_step';
@@ -834,7 +831,7 @@ function buildDefaultJsonModeInput({
   inferenceModel,
   inferenceEffort,
 }) {
-  const normalizedAspectRatio = aspectRatio === '9:16' ? '9:16' : '16:9';
+  const normalizedAspectRatio = CREATE_ASPECT_RATIOS.includes(aspectRatio) ? aspectRatio : '16:9';
   const normalizedLanguage = language || 'en';
   const normalizedVideoModel = normalizeKlingModelKey(videoModel || '');
   const languageFields = buildVidgenieLanguageFields({
@@ -2404,8 +2401,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
   const goToPurchaseCredits = useCallback(() => {
     closeAlertDialog();
-    navigate(PURCHASE_CREDITS_ROUTE);
-  }, [closeAlertDialog, navigate]);
+    navigate(getHelpBillingPath(user));
+  }, [closeAlertDialog, navigate, user]);
 
   const activeSessionIdRef = useRef(id);
   const initialGuestSessionRef = useRef(undefined);
@@ -3181,25 +3178,15 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     () => readVidgeniePreferences().isAdvancedOpen === true
   );
   const [advancedOptions, setAdvancedOptions] = useState(readPersistedAdvancedOptions);
-  const [selectedInferenceModel, setSelectedInferenceModel] = useState(() =>
-    getInferenceModelOption(
-      readVidgeniePreferences().inferenceModel || user?.selectedInferenceModel
-    )
-  );
-  const [selectedInferenceEffort, setSelectedInferenceEffort] = useState(() => {
-    const preferences = readVidgeniePreferences();
-    return getInferenceEffortOption(
-      preferences.inferenceEffort ||
-      inferGPT56SolEffortFromModelValue(preferences.inferenceModel) ||
-      inferSavedInferenceEffort(user),
-    );
-  });
+  const [sessionInferenceEdits, setSessionInferenceEdits] = useState(null);
   const {
     isStandaloneDeployment: isStandaloneInferenceModelFilteringEnabled,
     isLoading: isInferenceModelAvailabilityLoading,
     inferenceModelOptions,
     hasConfiguredInferenceModels,
   } = useInferenceModelAvailability();
+  const { defaults: creationDefaults, savePreferences: saveCreationPreferences, preferenceError: creationPreferenceError } =
+    useCreationPreferences(user, resolveDefaultTextModel(inferenceModelOptions?.map((model) => model.value)), generationMode);
   const {
     isStandaloneDeployment: isStandaloneModelFilteringEnabled,
     isLoading: isDeploymentModelAvailabilityLoading,
@@ -3285,30 +3272,22 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     ));
   }, []);
 
-  useEffect(() => {
-    const sessionInferenceModel = resolveInferenceModelFromSession(sessionDetails);
-    const sessionInferenceEffort = resolveInferenceEffortFromSession(sessionDetails);
-    setSelectedInferenceModel((current) => {
-      const targetModel =
-        sessionInferenceModel ||
-        readVidgeniePreferences().inferenceModel ||
-        user?.selectedInferenceModel ||
-        current?.value ||
-        DEFAULT_INFERENCE_MODEL;
-      return getInferenceModelOption(targetModel, user?.selectedInferenceModel, inferenceModelOptions);
-    });
-    setSelectedInferenceEffort(getInferenceEffortOption(
-      sessionInferenceEffort ||
-      readVidgeniePreferences().inferenceEffort ||
-      inferGPT56SolEffortFromModelValue(readVidgeniePreferences().inferenceModel) ||
-      inferSavedInferenceEffort(user),
-    ));
-  }, [
+  const draftInference = sessionInferenceEdits && sessionInferenceEdits.sessionId === id && sessionInferenceEdits.userId === user?._id
+    ? sessionInferenceEdits : {};
+  const draftModel = draftInference.inferenceModel === creationDefaults.inferenceModel ? draftInference.inferenceModel : '';
+  const draftEffort = draftInference.inferenceEffort === creationDefaults.inferenceEffort ? draftInference.inferenceEffort : '';
+  const selectedInferenceModel = getInferenceModelOption(
+    draftModel || resolveInferenceModelFromSession(sessionDetails) || creationDefaults.inferenceModel,
+    DEFAULT_INFERENCE_MODEL,
     inferenceModelOptions,
-    sessionDetails,
-    user?.selectedInferenceEffort,
-    user?.selectedInferenceModel,
-  ]);
+  );
+  const selectedInferenceEffort = getInferenceEffortOption(
+    draftEffort || resolveInferenceEffortFromSession(sessionDetails) || creationDefaults.inferenceEffort,
+  );
+  function changeInferencePreference(patch) {
+    setSessionInferenceEdits({ ...draftInference, userId: user?._id, sessionId: id, ...patch });
+    saveCreationPreferences(patch);
+  }
 
   const availableCustomAdapterEndpoints = useMemo(
     () => getAvailableCustomAdapterEndpoints(user?.custom_adapters),
@@ -3348,22 +3327,12 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     () => [
       { label: t("vidgenie.aspectRatioLandscape"), value: '16:9' },
       { label: t("vidgenie.aspectRatioPortrait"), value: '9:16' },
+      { label: uiText("Square (1:1)"), value: '1:1' },
     ],
     [uiLanguage, t]
   );
-  const [selectedAspectRatioOption, setSelectedAspectRatioOption] = useState(() => {
-    const stored = localStorage.getItem('defaultVidGPTAspectRatio');
-    const found = aspectRatioOptions.find((o) => o.value === stored);
-    return found || aspectRatioOptions[0];
-  });
-  useEffect(() => {
-    setSelectedAspectRatioOption((prev) => {
-      const stored = localStorage.getItem('defaultVidGPTAspectRatio');
-      const targetValue = prev?.value || stored;
-      const found = aspectRatioOptions.find((o) => o.value === targetValue);
-      return found || aspectRatioOptions[0];
-    });
-  }, [aspectRatioOptions]);
+  const selectedAspectRatioOption = aspectRatioOptions.find((option) => option.value === creationDefaults.aspectRatio)
+    || aspectRatioOptions[0];
 
   // ─────────────────────────────────────────────────────────
   //  Image-model select & styles
@@ -3422,30 +3391,12 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     user?.custom_adapters,
   ]);
 
-  const [selectedImageModel, setSelectedImageModel] = useState(() => {
-    const saved = localStorage.getItem('defaultVidGPTImageGenerationModel');
-    return resolvePreferredGenerationModelOption(stageImageModels, {
-      savedValue: saved, userValue: user?.agentImageModel, defaultValue: DEFAULT_IMAGE_MODEL,
-      normalize: normalizeStoredGPTImageModelKey,
-    });
+  const selectedImageModel = resolvePreferredGenerationModelOption(stageImageModels, {
+    savedValue: creationDefaults.imageModel, defaultValue: DEFAULT_IMAGE_MODEL, normalize: normalizeStoredGPTImageModelKey,
   });
 
-  useEffect(() => {
-    setSelectedImageModel(() => {
-      const saved = localStorage.getItem('defaultVidGPTImageGenerationModel');
-      return resolvePreferredGenerationModelOption(stageImageModels, {
-        savedValue: saved, userValue: user?.agentImageModel, defaultValue: DEFAULT_IMAGE_MODEL,
-        normalize: normalizeStoredGPTImageModelKey,
-      });
-    });
-  }, [stageImageModels, user?.agentImageModel]);
-
   const [selectedImageStyle, setSelectedImageStyle] = useState(() => {
-    const saved = localStorage.getItem('defaultVidGPTImageGenerationModel');
-    const foundModel = resolvePreferredGenerationModelOption(stageImageModels, {
-      savedValue: saved, userValue: user?.agentImageModel, defaultValue: DEFAULT_IMAGE_MODEL,
-      normalize: normalizeStoredGPTImageModelKey,
-    });
+    const foundModel = selectedImageModel;
     if (foundModel?.imageStyles?.length) {
       const savedStyle = readVidgeniePreferences().imageStyle;
       const style = foundModel.imageStyles.includes(savedStyle)
@@ -3540,28 +3491,9 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     selectedAspectRatioOption.value,
   ]);
 
-  const [selectedVideoModel, setSelectedVideoModel] = useState(() => {
-    const saved = localStorage.getItem(VIDGENIE_TEXT_VIDEO_MODEL_STORAGE_KEY);
-    return findDefaultVideoModelOption(expressVideoModels, saved, user?.agentVideoModel);
-  });
-
-  useEffect(() => {
-    if (generationMode !== 'T2V' || !expressVideoModels.length) return;
-
-    setSelectedVideoModel(() => {
-      const saved = localStorage.getItem(VIDGENIE_TEXT_VIDEO_MODEL_STORAGE_KEY);
-      return findDefaultVideoModelOption(expressVideoModels, saved, user?.agentVideoModel);
-    });
-  }, [generationMode, expressVideoModels, user?.agentVideoModel]);
-
-  useEffect(() => {
-    if (generationMode !== 'I2V' || !imageListVideoModels.length) return;
-
-    setSelectedVideoModel(() => {
-      const saved = localStorage.getItem(VIDGENIE_IMAGE_LIST_VIDEO_MODEL_STORAGE_KEY);
-      return findDefaultVideoModelOption(imageListVideoModels, saved, user?.agentVideoModel);
-    });
-  }, [generationMode, imageListVideoModels, user?.agentVideoModel]);
+  const selectedVideoModel = findDefaultVideoModelOption(
+    generationMode === 'I2V' ? imageListVideoModels : expressVideoModels, creationDefaults.videoModel,
+  );
 
   // Video-model subtype (Pixverse or otherwise)
   const [selectedVideoModelSubType, setSelectedVideoModelSubType] = useState(() => {
@@ -3596,51 +3528,19 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     ],
     [uiLanguage, t]
   );
-  const [durationPreference, setDurationPreference] = useState(() => ({
-    sessionId: null,
-    value: Number(localStorage.getItem('defaultVidGPTDuration')),
-  }));
+  const [durationEdit, setDurationEdit] = useState(null);
   const sessionDuration = Number(sessionDetails?.session?.expressGenerationRequestedDurationSeconds
     ?? sessionDetails?.expressGenerationRequestedDurationSeconds);
-  const preferredDuration = durationOptions.some((option) => option.value === durationPreference.value)
-    ? durationPreference.value : resolveCreateDefaults(user).duration;
-  const durationSeconds = durationPreference.sessionId !== id && sessionDuration >= 10 && sessionDuration <= 240
-    ? sessionDuration : preferredDuration;
+  const editedSessionDuration = durationEdit?.sessionId === id && durationEdit?.owner === user?._id;
+  const durationSeconds = !editedSessionDuration && sessionDuration >= 10 && sessionDuration <= 240
+    ? sessionDuration : creationDefaults.duration;
   const selectedDurationOption = durationOptions.find((option) => option.value === durationSeconds)
     || { value: durationSeconds, label: uiText('{seconds} seconds', { seconds: durationSeconds }) };
 
   const handleDurationChange = (option) => {
-    setDurationPreference({ sessionId: id, value: option.value });
-    localStorage.setItem('defaultVidGPTDuration', String(option.value));
+    setDurationEdit({ sessionId: id, owner: user?._id });
+    saveCreationPreferences({ duration: option.value });
   };
-
-  // ─────────────────────────────────────────────────────────
-  //  Persist selections to localStorage
-  // ─────────────────────────────────────────────────────────
-  const handleImageModelChange = (model) => {
-    setSelectedImageModel(model);
-    if (model?.value) {
-      localStorage.setItem('defaultVidGPTImageGenerationModel', model.value);
-      localStorage.setItem('defaultImageModel', model.value);
-    }
-  };
-
-  const handleVideoModelChange = (model) => {
-    setSelectedVideoModel(model);
-    if (model?.value) {
-      const storageKey = generationMode === 'I2V'
-        ? VIDGENIE_IMAGE_LIST_VIDEO_MODEL_STORAGE_KEY
-        : VIDGENIE_TEXT_VIDEO_MODEL_STORAGE_KEY;
-      localStorage.setItem(storageKey, model.value);
-      localStorage.setItem('defaultVideoModel', model.value);
-    }
-  };
-
-  useEffect(() => {
-    if (selectedAspectRatioOption?.value) {
-      localStorage.setItem('defaultVidGPTAspectRatio', selectedAspectRatioOption.value);
-    }
-  }, [selectedAspectRatioOption]);
 
   useEffect(() => {
     persistVidgeniePreferences({
@@ -3654,13 +3554,6 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       subtitleLanguage: selectedSubtitleLanguageOption?.value || '',
       isAdvancedOpen,
       advancedOptions,
-      ...(userInitiated && !userFetching
-        ? { inferenceModel: selectedInferenceModel?.value || '' }
-        : {}),
-      ...getHydratedInferenceEffortPreferenceUpdate(
-        selectedInferenceEffort?.value,
-        { userInitiated, userFetching },
-      ),
       customAdapterEndpointId: selectedCustomAdapterEndpointId,
       imageStyle: selectedImageStyle?.value || '',
       videoModelSubType: selectedVideoModelSubType?.value || '',
@@ -3674,21 +3567,18 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     isDeploymentModelAvailabilityLoading,
     selectedCustomAdapterEndpointId,
     selectedImageStyle,
-    selectedInferenceModel,
-    selectedInferenceEffort,
     selectedLanguageOption,
     selectedSubtitleLanguageOption,
     selectedVideoModelSubType,
     subtitleGenerationEnabled,
-    userFetching,
-    userInitiated,
   ]);
 
   // ─────────────────────────────────────────────────────────
   //  Credits / disable form
   // ─────────────────────────────────────────────────────────
   const isGuestPreview = !user?._id;
-  const isDisabled = isGuestPreview || (user.generationCredits < 300 && !isStandaloneDeployment);
+  const hasCreditShortfall = !isGuestPreview && !isStandaloneDeployment && user.generationCredits < 300;
+  const isDisabled = isGuestPreview || hasCreditShortfall;
 
   // ─────────────────────────────────────────────────────────
   //  CLEAN-UP ALL POLLS WHEN COMPONENT UNMOUNTS
@@ -5353,8 +5243,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     setSelectedImageStyle(null);
     setIsAdvancedOpen(false);
     setAdvancedOptions({ ...DEFAULT_ADVANCED_OPTIONS });
-    setSelectedInferenceModel(getInferenceModelOption(user?.selectedInferenceModel, DEFAULT_INFERENCE_MODEL, inferenceModelOptions));
-    setSelectedInferenceEffort(getInferenceEffortOption(inferSavedInferenceEffort(user)));
+    setSessionInferenceEdits(null);
     setSelectedCustomAdapterEndpointId('');
     setPricingDetailsDisplay(false);        // ⬅️ NEW
     setSelectedVideoModelSubType(null);     // ⬅️ NEW
@@ -5428,7 +5317,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       } else {
         setAdvancedVideoEditPendingSession(nextSessionId);
       }
-      navigate(`/vidgenie/${nextSessionId}`);
+      navigate(`/vidgenie/${encodeURIComponent(nextSessionId)}${isFocusedPreview ? '?view=preview' : ''}`);
       return;
     }
 
@@ -5439,7 +5328,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     } else {
       pollGenerationStatus(nextRequestId, true);
     }
-  }, [closeAlertDialog, id, navigate, sessionDetails, videoLink]);
+  }, [closeAlertDialog, id, isFocusedPreview, navigate, sessionDetails, videoLink]);
 
   const openAdvancedVideoEditDialog = useCallback(() => {
     openAlertDialog(
@@ -5537,8 +5426,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       await flushPostProcessingPreferences();
       if (sessionRunRef.current !== sessionRun) return;
       const inferenceSettings = resolveSessionInferenceSettings(sessionDetails, {
-        inferenceModel: selectedInferenceModel?.value || user?.selectedInferenceModel,
-        inferenceEffort: selectedInferenceEffort?.value || inferSavedInferenceEffort(user),
+        inferenceModel: selectedInferenceModel?.value,
+        inferenceEffort: selectedInferenceEffort?.value,
       });
       const operation = buildExpressPostProcessingRequest({
         actionKey, id, postProcessingForm, currentRenderHasOutro, canGenerateSubtitles,
@@ -5701,8 +5590,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       language: resolveLanguageCode(jsonModeLanguageValue, 'en'),
       enableSubtitles: subtitleGenerationEnabled,
       subtitleLanguage: resolveLanguageCode(jsonModeSubtitleLanguageValue, ''),
-      inferenceModel: selectedInferenceModel?.value || inferenceModelOptions[0]?.value || user?.selectedInferenceModel || DEFAULT_INFERENCE_MODEL,
-      inferenceEffort: selectedInferenceEffort?.value || inferSavedInferenceEffort(user),
+      inferenceModel: selectedInferenceModel?.value,
+      inferenceEffort: selectedInferenceEffort?.value,
     })
   ), [subtitleGenerationEnabled,
     generationMode,
@@ -5713,10 +5602,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     selectedImageModel?.value,
     selectedInferenceModel?.value,
     selectedInferenceEffort?.value,
-    inferenceModelOptions,
     selectedVideoModel?.value,
-    user?.selectedInferenceModel,
-    user?.selectedInferenceEffort,
   ]);
 
   useEffect(() => {
@@ -6006,6 +5892,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   const renderCompletedPostProcessingControls = (extraClasses = '') => {
     if (isGuestPreview || renderState !== 'complete' || !videoLink) return null;
     return <ExpressPostProcessingPanel
+      compact={isFocusedPreview}
       currentRenderHasOutro={currentRenderHasOutro}
       postProcessingPendingAction={postProcessingPendingAction}
       postProcessingAction={postProcessingAction}
@@ -6104,7 +5991,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
     return (
       <>
-        <div className="mt-4 flex w-full justify-end">
+        <div className="mt-4 flex w-full justify-end" data-help-credit-blocked={renderState === 'idle' && hasCreditShortfall || undefined}>
           <PrimaryPublicButton
             onClick={handleSubmit}
             isDisabled={isGenerationActionDisabled}
@@ -6131,6 +6018,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
         <div
           className={`grid w-full grid-cols-2 items-center gap-1 rounded-xl p-1 text-sm ring-1 sm:inline-flex sm:w-auto ${stepModeShell}`}
           role="radiogroup"
+          data-help-target={isFormDisabled ? undefined : 'vidgenie-steps'}
           aria-label={uiText("Generation steps")}
         >
           {VIDGENIE_STEP_MODE_OPTIONS.map((option) => {
@@ -6226,10 +6114,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             <h1 className="text-2xl font-medium tracking-tight text-fg sm:text-3xl" aria-live="polite">{heading}</h1>
             {promptText && <p className="mt-2 line-clamp-2 break-words text-sm leading-6 text-fg-muted">{promptText}</p>}
           </div>
-          <Link to={fullEditorPath} state={location.state} className={`${actionClass} border border-line text-fg hover:bg-surface-raised`}>{uiText('Open in VidGenie')}</Link>
+          <Link data-help-target="vidgenie-open-project" to={fullEditorPath} state={location.state} className={`${actionClass} border border-line text-fg hover:bg-surface-raised`}>{uiText('Open in VidGenie')}</Link>
         </header>
         <ProgressIndicator
           focused
+          enableScrollableLayerTimeline
           isGenerationPending={isGenerationPending}
           isGenerationPaused={isPaused}
           isGenerationWaitingForApproval={isGenerationWaitingForApproval}
@@ -6271,6 +6160,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
           </div>
           <Link to="/create" className={`${actionClass} text-fg-muted hover:bg-surface-raised hover:text-fg`}>{uiText('Create another video')}</Link>
         </footer>
+        {renderCompletedPostProcessingControls('mt-3 px-1')}
         <ToastContainer position="bottom-center" autoClose={5000} hideProgressBar />
       </main>
     );
@@ -6296,6 +6186,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
           </div>
           <button
             type="button"
+            data-help-target="vidgenie-guest"
             onClick={showLoginDialog}
             className={`inline-flex min-h-10 w-auto shrink-0 self-center items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold transition sm:self-auto text-on-accent ${colorMode === 'dark' ? 'bg-[#ff4655] hover:bg-[#ff6572]' : 'bg-blue-600 hover:bg-blue-700'}`}
           >{uiText("Log in to create")}</button>
@@ -6524,6 +6415,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
           }`}>
             <button
               type="button"
+              data-help-target="vidgenie-original-request"
               onClick={() => setIsCompletedRequestExpanded((expanded) => !expanded)}
               aria-expanded={isCompletedRequestExpanded}
               className="flex w-full items-center justify-between gap-3 text-left"
@@ -6551,7 +6443,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
               <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                 <SingleSelect
                   value={selectedAspectRatioOption}
-                  onChange={setSelectedAspectRatioOption}
+                  onChange={(option) => saveCreationPreferences({ aspectRatio: option.value })}
                   options={aspectRatioOptions}
                   isDisabled={isFormDisabled}
                   compactLayout
@@ -6566,7 +6458,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
               <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                 <ModelAdapterSelect
                   value={requestImageModel}
-                  onChange={handleImageModelChange}
+                  onChange={(option) => saveCreationPreferences({ imageModel: option.value })}
                   options={stageImageModels}
                   primaryAdapterByModel={primaryAdapterByModel}
                   isStandaloneDeployment={isStandaloneModelFilteringEnabled}
@@ -6606,11 +6498,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             {generationMode === 'T2V' && (
               <>
                 {/* Video Model */}
-                <div className="group flex w-full flex-col-reverse">
+                <div data-help-target={isFormDisabled ? undefined : 'vidgenie-video-model'} className="group flex w-full flex-col-reverse">
                   <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                     <ModelAdapterSelect
                       value={requestVideoModel}
-                      onChange={handleVideoModelChange}
+                      onChange={(option) => saveCreationPreferences({ videoModel: option.value })}
                       options={expressVideoModels}
                       primaryAdapterByModel={primaryAdapterByModel}
                       isStandaloneDeployment={isStandaloneModelFilteringEnabled}
@@ -6659,11 +6551,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             )}
 
             {generationMode === 'I2V' && (
-              <div className="group flex w-full flex-col-reverse">
+              <div data-help-target={isFormDisabled ? undefined : 'vidgenie-video-model'} className="group flex w-full flex-col-reverse">
                 <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                   <ModelAdapterSelect
                     value={requestVideoModel}
-                    onChange={handleVideoModelChange}
+                    onChange={(option) => saveCreationPreferences({ videoModel: option.value })}
                     options={imageListVideoModels}
                     primaryAdapterByModel={primaryAdapterByModel}
                     isStandaloneDeployment={isStandaloneModelFilteringEnabled}
@@ -6679,7 +6571,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
             {/* Duration */}
             {generationMode === 'T2V' && (
-              <div className="group flex w-full flex-col-reverse">
+              <div data-help-target={isFormDisabled ? undefined : 'vidgenie-duration'} className="group flex w-full flex-col-reverse">
                 <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                   <SingleSelect
                     value={selectedDurationOption}
@@ -6787,7 +6679,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                   <label className={advancedLabelClasses}>{uiText("Inference model")}</label>
                   <InferenceModelSelect
                     value={requestInferenceModel || requestInferenceModelOptions[0] || null}
-                    onChange={setSelectedInferenceModel}
+                    onChange={(option) => { if (option?.value) changeInferencePreference({ inferenceModel: option.value }); }}
                     options={requestInferenceModelOptions}
                     primaryAdapterByModel={primaryAdapterByModel}
                     isStandaloneDeployment={isStandaloneInferenceModelFilteringEnabled}
@@ -6813,7 +6705,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                     <label className={advancedLabelClasses}>{uiText("Inference effort")}</label>
                     <InferenceEffortSelect
                       value={requestInferenceEffort}
-                      onChange={setSelectedInferenceEffort}
+                      onChange={(option) => { if (option?.value) changeInferencePreference({ inferenceEffort: option.value }); }}
                       isDisabled={isFormDisabled || isStandaloneInferenceUnavailable}
                       compactLayout
                       className="w-full"
@@ -7044,8 +6936,9 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       {/* ───── /HEADER ───── */}
 
       {/* Error */}
+      {creationPreferenceError && !showResultDisplay && <p role="alert" className="text-sm text-danger">{creationPreferenceError}</p>}
       {errorMessage?.error && !showResultDisplay && (
-        <div className="text-red-500 mt-3 font-semibold bg-red-500/10 border border-red-500/20 rounded-lg p-3">
+        <div data-help-credit-blocked={isWalletShortfall(errorMessage) || undefined} className="text-red-500 mt-3 font-semibold bg-red-500/10 border border-red-500/20 rounded-lg p-3">
           {errorMessage.error}
         </div>
       )}
@@ -7177,7 +7070,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
         ) : isJsonMode ? (
           <div className="mt-4">
             {renderGenerationControlsRow({ showAdvancedToggle: false, className: 'mb-3' })}
-            <div className={`max-w-full overflow-hidden rounded-2xl ring-1 transition ${
+            <div data-help-target={isFormDisabled ? undefined : 'vidgenie-json'} className={`max-w-full overflow-hidden rounded-2xl ring-1 transition ${
               jsonEditorErrorMessage
                 ? 'ring-red-500/50'
                 : colorMode === 'dark'
@@ -7245,6 +7138,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
               <TextareaAutosize
                 minRows={8}
                 maxRows={20}
+                data-help-target={isFormDisabled ? undefined : 'vidgenie-prompt'}
                 disabled={isFormDisabled}
                 readOnly={isVoiceBusy}
                 className={`
@@ -7326,6 +7220,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                 </div>
                 <button
                   type="button"
+                  data-help-target={isFormDisabled ? undefined : 'vidgenie-images'}
                   onClick={addImageListItem}
                   disabled={isFormDisabled || uploadingImageIndex !== null}
                   className={`

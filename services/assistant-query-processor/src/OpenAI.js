@@ -4,7 +4,6 @@ import { normalizeAssistantResponseUsage } from './AssistantBilling.js';
 import { isAssistantProviderOutcomeUncertain } from './AssistantRequestBilling.js';
 import OpenAI from "openai";
 import {
-  DEFAULT_INFERENCE_MODEL,
   GPT_56_SOL_REASONING_EFFORT,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
@@ -23,6 +22,8 @@ import {
   isQwenInferenceAdapterRoutingEnabled,
   resolveConfiguredInferenceProvider,
   shouldUseSamsarExternalInference,
+  getAvailableDefaultInferenceModel,
+  getRequiredDefaultInferenceModel,
 } from './SamsarExternalInferenceAdapter.js';
 import { runExternalInferenceWithRetry } from './ExternalInferenceRetry.js';
 import { resolveProviderMediaPayload } from './ProviderMediaPayload.js';
@@ -35,7 +36,7 @@ const openai = new OpenAI({ apiKey: API_KEY || '' });
 const DEFAULT_ASSISTANT_QUERY_TIMEOUT_MS = 10 * 60 * 1000;
 
 function getModelNameForInferenceModel(inferenceModel) {
-  return getReasoningModelBase(normalizeInferenceModel(inferenceModel || DEFAULT_INFERENCE_MODEL));
+  return getReasoningModelBase(normalizeInferenceModel(inferenceModel || getRequiredDefaultInferenceModel()));
 }
 
 
@@ -68,7 +69,7 @@ function normalizeAuthorization(value) {
 }
 
 function shouldUseStandaloneInferenceAdapterFallback(options = {}) {
-  const model = options?.model || DEFAULT_INFERENCE_MODEL;
+  const model = options?.model || getAvailableDefaultInferenceModel();
   const productionQwenRoutingEnabled = isQwenInferenceModel(model) &&
     isQwenInferenceAdapterRoutingEnabled();
   if (!isStandaloneEdition() && !productionQwenRoutingEnabled) {
@@ -299,7 +300,8 @@ function getRequestTimeoutMs(options = {}) {
     : DEFAULT_ASSISTANT_QUERY_TIMEOUT_MS;
 }
 
-export async function sendAssistantCompletionRequest(messageList, inferenceModel, options) {
+export async function sendAssistantCompletionRequest(messageList, requestedModel, options) {
+  const inferenceModel = requestedModel || getRequiredDefaultInferenceModel();
   const baseCompletionOptions = normalizeCompletionOptions(options);
   const completionOptions = {
     ...baseCompletionOptions,

@@ -1,4 +1,5 @@
 import { AudioCardsSkeleton } from '../common/PageSkeletonLoader.jsx';
+import { isWalletShortfall } from '../guidedHelp/creditEvents.js';
 import WorkspaceAssistant from '../assistant/WorkspaceAssistant.jsx';
 import { getUiLanguage } from '../../utils/localization.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
@@ -131,8 +132,8 @@ function AudioTypeTabs({ value, onChange, counts, buttonClassName }) {
             role="tab"
             aria-selected={active}
             onClick={() => onChange(audioType.value)}
-            className={`${buttonClassName} inline-flex min-h-9 items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold transition ${
-              active ? 'border-[#f6c453] bg-[#f6c453]/15 text-[#f6c453]' : ''
+            className={`border inline-flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+              active ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-[#f6c453]/45 dark:bg-[#f6c453]/15 dark:text-[#ffe0a3]' : buttonClassName
             }`}
           >
             <Icon className="shrink-0" />
@@ -161,10 +162,8 @@ function AudioLibraryCard({
   const itemId = getAudioStudioItemId(item);
   const title = getAudioItemTitle(item);
   const description = getAudioItemDescription(item);
-  const cardClass = isDark
-    ? 'border-[#3a4050] bg-[#181b24] shadow-[0_14px_34px_rgba(0,0,0,0.25)]'
-    : 'border-slate-200 bg-white shadow-[0_14px_30px_rgba(15,23,42,0.08)]';
-  const mutedText = isDark ? "text-slate-400" : "text-slate-500";
+  const cardClass = 'app-panel border-line';
+  const mutedText = 'text-fg-muted';
 
   return (
     <article
@@ -178,8 +177,8 @@ function AudioLibraryCard({
       role={selectable ? 'checkbox' : 'button'}
       aria-checked={selectable ? isSelected : undefined}
       tabIndex={0}
-      className={`relative overflow-hidden rounded-2xl border p-4 transition ${cardClass} ${
-        isSelected ? 'ring-2 ring-[#f6c453]/75' : 'hover:-translate-y-0.5'
+      className={`relative min-w-0 overflow-hidden rounded-lg border p-3 transition ${cardClass} ${
+        isSelected ? 'ring-2 ring-[#f6c453]/75' : 'hover:border-line-control'
       }`}
     >
       <div className="flex items-start gap-3">
@@ -281,20 +280,11 @@ export default function AudioStudioHome() {
   const generationStatusRevisionRef = useRef(0);
   const joinStatusRevisionRef = useRef(0);
 
-  const surfaceClass = isDark
-    ? 'bg-[#0c0d12] text-slate-100'
-    : 'bg-[#eef3fb] text-slate-900';
-  const panelClass = isDark
-    ? 'border-[#3a4050] bg-[#15171f]'
-    : 'border-slate-200 bg-white';
-  const inputClass = isDark
-    ? 'border-[#4a5265] bg-[#11131a] text-slate-100 placeholder:text-slate-500 focus:border-[#f6c453] focus:ring-[#f6c453]/20'
-    : 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-rose-400 focus:ring-rose-300/30';
-  const mutedText = isDark ? "text-slate-400" : "text-slate-500";
-  const neutralButton = isDark
-    ? 'border border-[#4a5265] bg-[#20232e] text-slate-200 hover:border-[#f6c453]/60 hover:bg-[#292d3a]'
-    : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50';
-  const actionButton = 'bg-gradient-to-r from-[#ff4655] to-[#ff704d] text-white shadow-[0_12px_28px_rgba(255,70,85,0.22)] hover:from-[#ff5e6b] hover:to-[#ff8165] disabled:cursor-not-allowed disabled:opacity-55';
+  const panelClass = 'app-panel border-line';
+  const inputClass = 'app-field border-line-control placeholder:text-fg-muted';
+  const mutedText = 'text-fg-muted';
+  const neutralButton = 'app-action-secondary border border-line-control hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus';
+  const actionButton = 'bg-accent text-on-accent hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-55';
 
   const availableMusicProviders = useMemo(
     () => filterMusicProvidersForAudioAvailability(MUSIC_PROVIDERS, audioAvailability),
@@ -735,17 +725,13 @@ export default function AudioStudioHome() {
   };
 
   return (
-    <CommonContainer openAudioActions={openAudioActions}>
-      <div className={`${surfaceClass} workspace-page grid h-[100dvh] grid-cols-1 overflow-hidden pt-[var(--app-nav-height)] lg:grid-cols-[minmax(0,1fr)_minmax(290px,18%)]`}>
-        <main className="workspace-scroll min-h-0 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <CommonContainer responsiveNavigation openAudioActions={openAudioActions}>
+      <div className="media-editor-workspace">
+        <main className="workspace-scroll app-panel overflow-auto rounded-xl border p-3 sm:p-4">
           {activeAction === 'generate' ? (
             <div className="mx-auto max-w-6xl">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[#ff6572]">{uiText("Audio canvas")}</div>
-                  <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">{uiText("Generate, preview, and organize audio")}</h1>
-                  <p className={`mt-2 max-w-2xl text-sm ${mutedText}`}>{uiText("New audio appears here when generation completes. Browse your library by audio type and preview any item in place.")}</p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-lg font-semibold">{uiText("Audio library")}</h1>
                 <button
                   type="button"
                   onClick={() => void fetchLibrary()}
@@ -765,9 +751,9 @@ export default function AudioStudioHome() {
               ) : null}
 
               {selectedItem ? (
-                <section className={`mt-6 app-panel overflow-hidden rounded-3xl border ${panelClass}`} aria-label={uiText("Selected audio preview")}>
-                  <div className="grid gap-0 md:grid-cols-[minmax(0,1fr)_260px]">
-                    <div className="p-6 sm:p-8">
+                <section className={`mt-3 overflow-hidden rounded-lg border ${panelClass}`} aria-label={uiText("Selected audio preview")}>
+                  <div className="grid min-w-0 gap-0 xl:grid-cols-[minmax(0,1fr)_220px]">
+                    <div className="min-w-0 p-3 sm:p-4">
                       <div className="flex items-center gap-3">
                         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff4655] to-[#f6c453] text-xl text-white">
                           <MdGraphicEq />
@@ -786,11 +772,11 @@ export default function AudioStudioHome() {
                       ) : null}
                       <AudioStudioPlayer
                         item={selectedItem}
-                        className="mt-6 w-full"
+                        className="mt-3 w-full min-w-0"
                         unavailableClassName={`mt-6 rounded-xl border border-dashed p-4 text-sm ${panelClass} ${mutedText}`}
                       />
                     </div>
-                    <div className={`flex flex-col justify-between border-t p-6 md:border-l md:border-t-0 ${isDark ? 'border-[#3a4050] bg-black/10' : 'border-slate-200 bg-slate-50'}`}>
+                    <div className={`flex flex-col justify-between min-w-0 border-t p-3 xl:border-l xl:border-t-0 ${isDark ? 'border-[#3a4050] bg-black/10' : 'border-slate-200 bg-slate-50'}`}>
                       <div>
                         <div className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>{uiText("Details")}</div>
                         <dl className="mt-4 space-y-3 text-sm">
@@ -810,7 +796,7 @@ export default function AudioStudioHome() {
                           setActiveAction('join');
                           handleJoinTypeChange(selectedItem.libraryType || AUDIO_TYPE_MUSIC);
                         }}
-                        className={`${neutralButton} mt-6 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold`}
+                        className={`${neutralButton} mt-3 inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold`}
                       >
                         <FaLink />{uiText("Use in Join Audio")}</button>
                     </div>
@@ -818,7 +804,7 @@ export default function AudioStudioHome() {
                 </section>
               ) : null}
 
-              <section className="mt-8" aria-label={uiText("Audio library")}>
+              <section className="mt-4" aria-label={uiText("Audio library")}>
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                   <AudioTypeTabs
                     value={libraryType}
@@ -831,6 +817,7 @@ export default function AudioStudioHome() {
                     <FaSearch className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs ${mutedText}`} />
                     <input
                       type="search"
+                      data-help-target="audio-library"
                       value={searchTerm}
                       onChange={(event) => setSearchTerm(event.target.value)}
                       placeholder={uiText("Search your audio")}
@@ -844,7 +831,7 @@ export default function AudioStudioHome() {
                   <AudioCardsSkeleton />
                 ) : libraryItems.length > 0 ? (
                   <>
-                    <div className="grid gap-4 py-6 sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-3 py-3">
                       {libraryItems.map((item) => (
                         <AudioLibraryCard
                           key={getAudioStudioItemId(item)}
@@ -867,7 +854,7 @@ export default function AudioStudioHome() {
                     ) : null}
                   </>
                 ) : (
-                  <div className={`mt-6 rounded-2xl border border-dashed p-10 text-center ${panelClass}`}>
+                  <div className={`mt-3 rounded-lg border border-dashed p-5 text-center ${panelClass}`}>
                     <MdGraphicEq className={`mx-auto text-4xl ${mutedText}`} />
                     <div className="mt-4 text-sm font-semibold">{uiText("No {value0} yet", { value0: AUDIO_TYPE_LABELS[libraryType].toLowerCase() })}</div>
                     <div className={`mt-2 text-xs ${mutedText}`}>{uiText("Use Generate audio to create the first item in this category.")}</div>
@@ -878,8 +865,7 @@ export default function AudioStudioHome() {
           ) : (
             <div className="mx-auto max-w-6xl">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[#ff6572]">{uiText("Join Audio")}</div>
-                <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">{uiText("Build one longer MP3")}</h1>
+                <h1 className="text-lg font-semibold">{uiText("Join Audio")}</h1>
                 <p className={`mt-2 max-w-2xl text-sm ${mutedText}`}>{uiText("Pick two or more items from one category. Numbered badges show the exact order used in the joined track.")}</p>
               </div>
 
@@ -905,7 +891,7 @@ export default function AudioStudioHome() {
 
               {libraryItems.length > 0 ? (
                 <>
-                  <div className="grid gap-4 py-6 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-3 py-3">
                     {libraryItems.map((item) => {
                       const itemId = getAudioStudioItemId(item);
                       const selectionIndex = selectedJoinIds.indexOf(itemId);
@@ -934,7 +920,7 @@ export default function AudioStudioHome() {
                   ) : null}
                 </>
               ) : (
-                <div className={`mt-6 rounded-2xl border border-dashed p-10 text-center ${panelClass}`}>
+                <div className={`mt-3 rounded-lg border border-dashed p-5 text-center ${panelClass}`}>
                   <FaLink className={`mx-auto text-3xl ${mutedText}`} />
                   <div className="mt-4 text-sm font-semibold">{uiText("No matching audio to join")}</div>
                   <div className={`mt-2 text-xs ${mutedText}`}>{uiText("Generate or upload more {value0} first.", { value0: AUDIO_TYPE_LABELS[joinType].toLowerCase() })}</div>
@@ -944,38 +930,32 @@ export default function AudioStudioHome() {
           )}
         </main>
 
-        <aside className={`app-panel workspace-scroll min-h-0 overflow-y-auto border-t p-4 lg:border-l lg:border-t-0 lg:p-5 ${panelClass}`} aria-label={uiText("Audio Studio actions")}>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+        <aside className="media-editor-tools app-panel rounded-xl border" aria-label={uiText("Audio Studio actions")}>
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => setActiveAction('generate')}
-              className={`flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-sm font-semibold transition ${
-                activeAction === 'generate'
-                  ? 'border-[#ff6572] bg-[#ff4655]/15 text-[#ff7a84]'
-                  : neutralButton
-              }`}
+              aria-pressed={activeAction === 'generate'}
+              className="media-editor-tool"
             >
               <MdGraphicEq className="text-xl" />{uiText("Generate audio")}</button>
             <button
               type="button"
+              data-help-target="audio-join"
               onClick={() => setActiveAction('join')}
-              className={`flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-sm font-semibold transition ${
-                activeAction === 'join'
-                  ? 'border-[#f6c453] bg-[#f6c453]/15 text-[#f6c453]'
-                  : neutralButton
-              }`}
+              aria-pressed={activeAction === 'join'}
+              className="media-editor-tool"
             >
               <FaLink className="text-base" />{uiText("Join Audio")}</button>
           </div>
 
           {activeAction === 'generate' ? (
-            <form className="mt-6" onSubmit={handleGenerate}>
-              <div className="text-sm font-semibold">{uiText("Generate audio")}</div>
-              <p className={`mt-1 text-xs leading-5 ${mutedText}`}>{uiText("Choose a type, describe the result, then keep this panel open while it is queued.")}</p>
+            <form className="mt-3 border-t border-line pt-3" onSubmit={handleGenerate}>
 
-              <label className="mt-5 block text-xs font-semibold" htmlFor="audio-generation-type">{uiText("Audio type")}</label>
+              <label className="block text-xs font-semibold" htmlFor="audio-generation-type">{uiText("Audio type")}</label>
               <select
                 id="audio-generation-type"
+                data-help-target="audio-type"
                 value={generationType}
                 onChange={(event) => {
                   setGenerationType(event.target.value);
@@ -992,6 +972,7 @@ export default function AudioStudioHome() {
               </label>
               <textarea
                 id="audio-generation-prompt"
+                data-help-target={generationType === AUDIO_TYPE_SPEECH ? 'audio-script' : 'audio-prompt'}
                 rows={5}
                 maxLength={6000}
                 value={prompt}
@@ -1080,21 +1061,21 @@ export default function AudioStudioHome() {
               ) : null}
 
               {providerUnavailable && !isAudioAvailabilityLoading ? (
-                <div className="mt-4 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs text-amber-300">{uiText("No provider for this audio type is configured on this deployment.")}</div>
+                <div className="mt-4 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs status-warning">{uiText("No provider for this audio type is configured on this deployment.")}</div>
               ) : null}
-              {generationError ? <div className="mt-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-xs status-error">{generationError}</div> : null}
+              {generationError ? <div data-help-credit-blocked={isWalletShortfall(generationError) || undefined} className="mt-4 rounded-lg border border-red-400/30 bg-red-500/10 p-3 text-xs status-error">{generationError}</div> : null}
               {generationStatus && !generationError ? <div className={`mt-4 text-xs ${mutedText}`}>{/^[A-Z_]+$/.test(generationStatus) ? formatUiStatus(generationStatus) : uiText(generationStatus)}</div> : null}
 
               <button
                 type="submit"
                 disabled={!prompt.trim() || generationPending || providerUnavailable || isAudioAvailabilityLoading}
-                className={`${actionButton} mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold`}
+                className={`${actionButton} mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold`}
               >
                 {generationPending ? <><FaSyncAlt className="animate-spin" /> {uiText("Generating…")}</> : <><MdGraphicEq className="text-lg" /> {uiText("Generate audio")}</>}
               </button>
             </form>
           ) : (
-            <form className="mt-6" onSubmit={handleJoin}>
+            <form className="mt-3 border-t border-line pt-3" onSubmit={handleJoin}>
               <div className="text-sm font-semibold">{uiText("Join selected audio")}</div>
               <p className={`mt-1 text-xs leading-5 ${mutedText}`}>{uiText("The list below is the final playback order. This action does not consume credits.")}</p>
 
@@ -1110,7 +1091,7 @@ export default function AudioStudioHome() {
               />
 
               <div className="mt-5 flex items-center justify-between gap-3">
-                <div className="text-xs font-semibold">{uiText("Playback order")}</div>
+                <div className="text-xs font-semibold" data-help-target={selectedJoinItems.length > 1 ? 'audio-order' : undefined}>{uiText("Playback order")}</div>
                 <div className={`text-caption ${mutedText}`}>{uiText("{value0}/25 selected", { value0: selectedJoinItems.length })}</div>
               </div>
 
@@ -1161,7 +1142,7 @@ export default function AudioStudioHome() {
                   <button
                     type="submit"
                     disabled={selectedJoinIds.length < 2 || joinPending}
-                    className={`${actionButton} mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold`}
+                    className={`${actionButton} mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold`}
                   >
                     {joinPending ? <><FaSyncAlt className="animate-spin" /> {uiText("Joining…")}</> : <><FaLink /> {uiText("Submit join")}</>}
                   </button>

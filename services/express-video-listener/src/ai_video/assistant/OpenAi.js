@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel, getRequiredDefaultInferenceModel } from '../../ai_utils/SamsarExternalInferenceAdapter.js';
 
 
 
@@ -11,7 +12,6 @@ const API_KEY = process.env.OPENAI_API_KEY;
 import { z } from "zod";
 import { zodResponseFormat } from "openai/helpers/zod";
 import {
-  getDefaultInferenceModel,
   getGPT56SolReasoningEffort,
   isGeminiInferenceModel,
   isKimiInferenceModel,
@@ -110,7 +110,7 @@ const textWordCustomAnimations = [
 
 
 export async function createTextToVideoPromptFromLayerPrompt(startingPrompt, startingImageDescription,
-  endingImageDescription, userInferenceModel = getDefaultInferenceModel(), useShortFormPrompt = true, indexData, videoTone = 'cinematic', auditContext = {}) {
+  endingImageDescription, userInferenceModel = getAvailableDefaultInferenceModel(), useShortFormPrompt = true, indexData, videoTone = 'cinematic', auditContext = {}) {
 
   const { isStartScene, isEndScene } = indexData;
 
@@ -247,7 +247,7 @@ function getMotionContinuityInstruction(indexData = {}) {
 export async function createTextToVideoPromptFromStartingLayerPrompt(
   startingPrompt,
   startingImageDescription,
-  userInferenceModel = getDefaultInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   useShortFormPrompt = true,
   isSpeakerTransition = false,
   indexData,
@@ -336,7 +336,7 @@ export async function createTextToVideoPromptFromStartingLayerPrompt(
 
 
 
-export async function getTransitionListForLayerSceneDescriptions(layerSceneDescriptions, userInferenceModel = getDefaultInferenceModel(), auditContext = {}) {
+export async function getTransitionListForLayerSceneDescriptions(layerSceneDescriptions, userInferenceModel = getAvailableDefaultInferenceModel(), auditContext = {}) {
 
 
   const layerSceneDescriptionsString = layerSceneDescriptions.join('\n\n');
@@ -372,7 +372,7 @@ export async function getTransitionListForLayerSceneDescriptions(layerSceneDescr
   }
   catch (err) {
     console.warn('[AIVideoPrompt][transition_list] Falling back without camera transitions', {
-      inferenceModel: normalizeInferenceModel(userInferenceModel),
+      inferenceModel: userInferenceModel ? normalizeInferenceModel(userInferenceModel) : '',
       error: err?.message,
     });
     return '';
@@ -385,7 +385,7 @@ export async function getTransitionListForLayerSceneDescriptions(layerSceneDescr
 export async function getCameraTransitionForBranchedScene(
   previousScenes,
   currentSceneDescription,
-  userInferenceModel = getDefaultInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   auditContext = {},
 ) {
   const systemPrompt = `You are a camera transition assistant tool for a generative video production tool.
@@ -425,7 +425,7 @@ export async function getCameraTransitionForBranchedScene(
     return transitionLines.length === 1 ? transitionLines[0] : '';
   } catch (err) {
     console.warn('[AIVideoPrompt][branched_transition] Falling back without a camera transition', {
-      inferenceModel: normalizeInferenceModel(userInferenceModel),
+      inferenceModel: userInferenceModel ? normalizeInferenceModel(userInferenceModel) : '',
       layerId: auditContext.layerId,
       branchPathId: auditContext.branchPathId,
       error: err?.message,
@@ -456,7 +456,7 @@ export async function getAccentForText(text, auditContext = {}) {
 
   try {
     const inferenceModel = normalizeInferenceModel(
-      auditContext.inferenceModel || getDefaultInferenceModel()
+      auditContext.inferenceModel || getRequiredDefaultInferenceModel()
     );
     const responseData = await sendAssistantMessageRequest(messageList, inferenceModel, undefined, {
       ...auditContext,
@@ -470,7 +470,7 @@ export async function getAccentForText(text, auditContext = {}) {
   }
 }
 
-export async function sendAssistantMessageRequest(messageList, userInferenceModel = getDefaultInferenceModel(), reasoningEffort, auditContext = {}) {
+export async function sendAssistantMessageRequest(messageList, userInferenceModel = getAvailableDefaultInferenceModel(), reasoningEffort, auditContext = {}) {
 
   const modelName = getModelNameForInferenceModel(userInferenceModel);
   const requestedReasoningEffort = reasoningEffort ||
@@ -541,7 +541,7 @@ export async function sendAssistantMessageRequest(messageList, userInferenceMode
 
 export async function sendAssistantStructuredMessageRequest(
   messageList,
-  userInferenceModel = getDefaultInferenceModel(),
+  userInferenceModel = getAvailableDefaultInferenceModel(),
   auditContext = {},
 ) {
 
@@ -550,8 +550,8 @@ export async function sendAssistantStructuredMessageRequest(
     useEndFrame: z.boolean()
   });
 
+  const modelName = getModelNameForInferenceModel(userInferenceModel);
   try {
-    const modelName = getModelNameForInferenceModel(userInferenceModel || getDefaultInferenceModel());
     const selectedInferenceModelAuthorization =
       auditContext.selectedInferenceModelAuthorization ||
       auditContext.inferenceModelAuthorization ||
@@ -589,7 +589,7 @@ export async function sendAssistantStructuredMessageRequest(
 }
 
 function getModelNameForInferenceModel(userInferenceModel) {
-  return normalizeInferenceModel(userInferenceModel);
+  return normalizeInferenceModel(userInferenceModel || getRequiredDefaultInferenceModel());
 }
 
 function getDefaultInferenceProviderForModel(model) {

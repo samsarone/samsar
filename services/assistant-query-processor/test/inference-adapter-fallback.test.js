@@ -116,3 +116,13 @@ test('assistant completion retries the next saved adapter after a retryable fail
   assert.equal(response.outputText, 'fallback ok');
   assert.equal(response.externalProvider, 'openrouter');
 });
+
+test('a standalone installation without an inference route rejects an implicit completion before dispatch', async (t) => {
+  const previousEnv = process.env;
+  t.after(() => { process.env = previousEnv; });
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone' };
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected provider request'));
+  const expected = { code: 'NO_INFERENCE_MODEL_CONFIGURED' };
+  await assert.rejects(sendAssistantCompletionRequest([], ''), expected);
+  assert.equal(fetch.mock.callCount(), 0);
+});

@@ -9,6 +9,8 @@
     "repair:publication-flags": "node scripts/repair_publication_session_flags.js",
     "repair:published-media": "node scripts/repair_published_media.js",
     "test": "echo \"Error: no test specified\" && exit 1",
+    "test:schema-boundaries": "node tests/schema-boundaries/run.mjs",
+    "test:schema-superset": "node --test tests/schema-boundaries/superset.test.mjs tests/schema-boundaries/superset-payload.test.mjs",
     "test:image-billing": "node --test src/models/api/ImageRequestBilling.test.js src/models/api/ImageAPI.test.js src/models/api/VideoSessionRerollAPI.test.js src/models/Images.providerAvailability.test.js src/routes/api/image.model-keys.test.js src/models/GenerationCredits.test.js src/models/ExpressVideoStageBilling.test.js src/consts/pricing/ExpressVideoPricingDistribution.test.js src/models/movie_session/image_list_to_video/SessionRequestBuilder.enhancement.test.js",
     "test:assistant-billing": "node --test src/models/api/AssistantBilling*.test.js src/models/api/AssistantRequestBilling.test.js src/models/api/AssistantAPI*.test.js src/models/api/ExternalChatAPI.test.js src/models/ai_utils/AssistantAdapterBilling.test.js src/models/GenerationCredits.test.js src/models/ExpressVideoStageBilling.test.js src/models/api/NarrativeBilling.test.js",
     "test:credits-security": "node --test src/routes/api/credits.security.test.js src/models/Payment.security.test.js src/models/external/User.ownership.test.js src/models/external/User.billingMode.test.js",

@@ -34,6 +34,22 @@ test('normalizes only the selected image-to-video inputs', async () => {
   assert.equal(payload.audioLink, '/assets_v2/audio/unused.mp3');
 });
 
+test('GMI Seedance 2.5 native sound scenes refresh frames and derivative sound passes refresh their base clip', async () => {
+  const frameRequest = {
+    model: 'SEEDANCE2.5I2V', generationType: 'sound_effect', submittedAdapter: 'gmicloud',
+    startImage: '/assets/start.png', endImage: '/assets/end.png',
+  };
+  const calls = [];
+  const normalize = async (value, { mediaKind }) => { calls.push([value, mediaKind]); return value; };
+  await normalizeSelectedVideoGenerationMediaPayload(frameRequest, normalize);
+  await normalizeSelectedVideoGenerationMediaPayload({
+    ...frameRequest, videoLink: '/assets/base.mp4', samsarExternalProviderStage: 'sound_effect_generation',
+  }, normalize);
+  assert.deepEqual(calls, [
+    ['/assets/start.png', 'image'], ['/assets/end.png', 'image'], ['/assets/base.mp4', 'video'],
+  ]);
+});
+
 test('normalizes both selected first/last frame inputs', async () => {
   const calls = [];
   await normalizeSelectedVideoGenerationMediaPayload({

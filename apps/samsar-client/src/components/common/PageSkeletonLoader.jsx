@@ -46,19 +46,15 @@ export default function PageSkeletonLoader({ page = 'content' }) {
   useUiLanguage();
   const fields = <SkeletonFields count={4} className="grid-cols-1" />;
   let content;
-  if (page === 'image') {
-    content = <div className="flex h-[100dvh] overflow-hidden pt-[var(--app-nav-height)]">
-      <div className="min-w-0 flex-1 overflow-hidden px-6 pt-4 pb-6"><ImageCanvasSkeleton /></div>
-      <div className="h-full shrink-0 space-y-5 overflow-hidden border-l border-line bg-surface p-4" style={{ width: 'clamp(360px, 24vw, 460px)' }}>
-        <SkeletonBlock className="h-10 w-full" />{fields}<SkeletonBlock className="h-32 w-full" /><SkeletonBlock className="h-10 w-full" />
+  if (page === 'image' || page === 'audio') {
+    content = <div className="media-editor-workspace">
+      <div className="grid min-h-0 min-w-0 overflow-hidden rounded-xl">
+        {page === 'image' ? <div className="grid place-items-center"><ImageCanvasSkeleton /></div> :
+          <div className="app-panel space-y-3 rounded-xl border p-4"><SkeletonBlock className="h-7 w-48" /><SkeletonBlock className="h-9 w-full" /><AudioCardsSkeleton /></div>}
       </div>
-    </div>;
-  } else if (page === 'audio') {
-    content = <div className="grid h-[100dvh] grid-cols-1 overflow-hidden pt-[var(--app-nav-height)] lg:grid-cols-[minmax(0,1fr)_minmax(290px,18%)]">
-      <div className="min-w-0 overflow-hidden px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><div className="mx-auto max-w-6xl space-y-4">
-        <SkeletonBlock className="h-7 w-48" /><SkeletonBlock className="h-4 w-72 max-w-full" /><SkeletonBlock className="h-10 w-full" /><AudioCardsSkeleton />
-      </div></div>
-      <div className="hidden space-y-5 border-l border-line bg-surface p-5 lg:block"><SkeletonBlock className="h-12 w-full" /><SkeletonBlock className="h-12 w-full" />{fields}<SkeletonBlock className="h-28 w-full" /></div>
+      <div className="media-editor-tools app-panel space-y-3 overflow-hidden rounded-xl border">
+        <SkeletonBlock className="h-10 w-full" />{fields}<SkeletonBlock className="h-24 w-full" />
+      </div>
     </div>;
   } else if (page === 'account') {
     content = <div className="flex h-[100dvh] overflow-hidden pt-[var(--app-nav-height)]">

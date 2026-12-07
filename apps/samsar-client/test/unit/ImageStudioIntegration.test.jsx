@@ -459,6 +459,35 @@ describe('image studio integration', () => {
     expect(boundary.canvas.canvasDimensions).toEqual({ width: 640, height: 360 });
   });
 
+  it.each([
+    ['1:1', 1024, 1024, 400, 700],
+    ['16:9', 1792, 1024, 900, 400],
+    ['9:16', 1024, 1792, 700, 500],
+    ['21:9', 1500, 401, 304, 300],
+  ])('fits a %s project to the available pane while retaining its editing resolution', async (
+    aspectRatio, width, height, availableWidth, availableHeight
+  ) => {
+    loadedProject = project({ aspectRatio, canvasDimensions: { width, height } });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function () {
+      return this.hasAttribute('data-image-workspace') ? availableWidth : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function () {
+      return this.hasAttribute('data-image-workspace') ? availableHeight : 0;
+    });
+    mount();
+    await loaded();
+    const fit = Math.min(availableWidth / width, availableHeight / height, 1);
+    const surface = screen.getByRole('region', { name: 'Studio canvas' }).parentElement;
+    expect(Number(surface.style.zoom)).toBeCloseTo(fit);
+    expect(boundary.canvas.canvasDimensions).toEqual({ width, height });
+    expect(boundary.canvas.stageZoomScale).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in', exact: true }));
+    expect(boundary.canvas.stageZoomScale).toBeCloseTo(Math.max(0.5, fit + 0.25));
+    expect(Number(surface.style.zoom)).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset zoom', exact: true }));
+    expect(Number(surface.style.zoom)).toBeCloseTo(fit);
+  });
+
   it('starts with a 100% canvas zoom when there is no persisted zoom preference', async () => {
     mount();
     await loaded();

@@ -15,7 +15,7 @@ export const QWEN_38_INFERENCE_MODEL = 'QWEN3.8';
 export const QWEN_38_MAX_MODEL = 'qwen3.8-max';
 export const KIMI_K3_INFERENCE_MODEL = 'kimi-k3';
 export const CLAUDE_OPUS_55_INFERENCE_MODEL = 'claude-opus-5.5';
-const DEFAULT_INFERENCE_MODEL = GPT_56_SOL_INFERENCE_MODEL;
+const DEFAULT_INFERENCE_MODEL = 'claude-fable-5.2';
 const GEMINI_4_CARBON_INFERENCE_MODEL = 'gemini-4-carbon';
 const GEMINI_4_NEON_INFERENCE_MODEL = 'gemini-4-neon';
 const DEFAULT_GEMINI_MODEL = 'gemini-4-carbon';
@@ -150,7 +150,7 @@ export function normalizeInferenceModel(value) {
   if (/^GPT(?:62ASTRA|6ASTRA|56SOL|56|6)(?:HIGH|XHIGH|EXTRAHIGH)?$/.test(gptToken)) {
     return /(?:XHIGH|EXTRAHIGH)$/.test(gptToken)
       ? GPT_56_SOL_XHIGH_INFERENCE_MODEL
-      : DEFAULT_INFERENCE_MODEL;
+      : GPT_56_SOL_INFERENCE_MODEL;
   }
 
   const normalized = normalizeString(value).toLowerCase();
@@ -159,12 +159,12 @@ export function normalizeInferenceModel(value) {
     'claude opus 5.5', 'claude 5.5 opus'].includes(normalized)) {
     return CLAUDE_OPUS_55_INFERENCE_MODEL;
   }
-  if (normalized === DEFAULT_INFERENCE_MODEL || normalized.startsWith(`${DEFAULT_INFERENCE_MODEL}-`) ||
+  if (normalized === GPT_56_SOL_INFERENCE_MODEL || normalized.startsWith(`${GPT_56_SOL_INFERENCE_MODEL}-`) ||
     normalized === 'gpt-5.6-sol' || normalized.startsWith('gpt-5.6-sol-')) {
     const token = normalizeAliasToken(value);
     return token.includes('XHIGH') || token.includes('EXTRAHIGH')
       ? GPT_56_SOL_XHIGH_INFERENCE_MODEL
-      : DEFAULT_INFERENCE_MODEL;
+      : GPT_56_SOL_INFERENCE_MODEL;
   }
   if (
     GEMINI_4_CARBON_PROVIDER_ALIASES.has(normalized)

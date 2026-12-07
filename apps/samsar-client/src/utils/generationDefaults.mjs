@@ -2,26 +2,31 @@ import { parseReasoningModelChoice } from './inferenceModelChoices.mjs';
 import { normalizeStoredGPTImageModelKey } from './imageModelAvailability.mjs';
 import { normalizeKlingModelKey } from './KlingModel.mjs';
 
-export const DEFAULT_TEXT_MODEL = 'claude-opus-5.5';
+export const DEFAULT_TEXT_MODEL = 'claude-fable-5.2';
 // GPT Image 2.6 uses the existing routing and pricing key.
 export const DEFAULT_IMAGE_MODEL = 'GPTIMAGE2.5';
-export const DEFAULT_VIDEO_MODEL = 'KLINGIMGTOVID4';
+export const DEFAULT_VIDEO_MODEL = 'HAPPYHORSEI2V';
 export const DEFAULT_CREATE_DURATION = 60;
 export const CREATE_DURATION_OPTIONS = Object.freeze([10, 30, 60, 90, 120, 180]);
 export const CREATE_ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1']);
 
-function textModel(value) {
+export function resolveDefaultTextModel(availableModels) {
+  if (!availableModels?.length || availableModels.includes(DEFAULT_TEXT_MODEL)) return DEFAULT_TEXT_MODEL;
+  return availableModels[0];
+}
+
+function textModel(value, fallback) {
   const saved = typeof value === 'string' ? value.trim() : '';
   const choice = parseReasoningModelChoice(saved);
   return choice
     ? `${choice.model}${choice.effort === 'xhigh' ? '-xhigh' : ''}`
-    : saved || DEFAULT_TEXT_MODEL;
+    : saved || fallback;
 }
 
-export function resolveGenerationModelDefaults(user = {}) {
+export function resolveGenerationModelDefaults(user = {}, defaultTextModel = DEFAULT_TEXT_MODEL) {
   return {
-    inferenceModel: textModel(user?.selectedInferenceModel),
-    assistantModel: textModel(user?.selectedAssistantModel),
+    inferenceModel: textModel(user?.selectedInferenceModel, defaultTextModel),
+    assistantModel: textModel(user?.selectedAssistantModel, defaultTextModel),
     imageModel: normalizeStoredGPTImageModelKey(user?.agentImageModel) || DEFAULT_IMAGE_MODEL,
     videoModel: normalizeKlingModelKey(user?.agentVideoModel) || DEFAULT_VIDEO_MODEL,
   };
@@ -29,10 +34,10 @@ export function resolveGenerationModelDefaults(user = {}) {
 
 // Account defaults are separate from the other editors' model preferences.
 // Older accounts inherit their existing choices until they save Create defaults.
-export function resolveCreateDefaults(user = {}) {
-  const legacy = resolveGenerationModelDefaults(user);
+export function resolveCreateDefaults(user = {}, defaultTextModel = DEFAULT_TEXT_MODEL) {
+  const legacy = resolveGenerationModelDefaults(user, defaultTextModel);
   const saved = user?.createDefaults || {};
-  const inferenceModel = textModel(saved.inferenceModel || legacy.inferenceModel);
+  const inferenceModel = textModel(saved.inferenceModel, legacy.inferenceModel);
   const reasoning = parseReasoningModelChoice(inferenceModel);
   const effort = saved.inferenceEffort || user?.selectedInferenceEffort || reasoning?.effort;
   return {

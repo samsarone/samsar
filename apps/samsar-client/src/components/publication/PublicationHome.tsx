@@ -43,7 +43,7 @@ export default function PublicationHome() {
       <div className="mt-[60px]">
         <h1>{uiText("Publication Home")}</h1>
         <form onSubmit={handleSubmitBurn}>
-          <input type="text" name="burnAmount" className="bg-slate-200 w-64 block" />
+          <input data-help-target="publication-amount" type="text" name="burnAmount" className="bg-slate-200 w-64 block" />
           <div>
             <CommonButton type="submit">{uiText("Burn")}</CommonButton>
           </div>

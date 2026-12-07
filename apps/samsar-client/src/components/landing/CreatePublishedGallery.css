@@ -7,13 +7,12 @@
   position: absolute;
   inset: 0;
   content: '';
-  background: linear-gradient(100deg, transparent 20%, var(--color-surface-raised) 50%, transparent 80%);
-  opacity: 0.65;
-  animation: create-gallery-shimmer 1.8s ease-in-out infinite;
+  background: linear-gradient(100deg, transparent 15%, var(--color-line-strong) 50%, transparent 85%);
+  opacity: 0.85;
+  animation: create-gallery-shimmer 1.8s ease-in-out -0.75s infinite;
 }
 
 .create-publication-card {
-  animation: create-gallery-reveal 240ms ease-out backwards;
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
@@ -27,8 +26,20 @@
   transform: scale(0.985);
 }
 
-.create-publication-poster {
-  transition: opacity 200ms ease;
+.create-publication-placeholder {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface-muted);
+  transition: opacity 200ms ease-out, visibility 0s linear 200ms;
+}
+
+.create-publication-thumbnail[data-state="ready"] .create-publication-placeholder {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.create-publication-thumbnail[data-state="ready"] .create-publication-placeholder::after {
+  animation-play-state: paused;
 }
 
 .create-publication-dialog {
@@ -47,18 +58,37 @@
 
 @media (prefers-reduced-motion: reduce) {
   .create-gallery-skeleton-block::after,
-  .create-publication-card,
   .create-publication-dialog {
     animation: none;
   }
 
   .create-publication-card,
-  .create-publication-poster {
+  .create-publication-placeholder {
     transition: none;
   }
 
   .create-publication-card:hover,
   .create-publication-card:active {
     transform: none;
+  }
+}
+
+.create-publication-feature {
+  display: grid;
+}
+
+.create-publication-feature-media {
+  height: min(84vw, 21rem);
+}
+
+@media (min-width: 640px) {
+  .create-publication-feature {
+    --feature-height: clamp(22rem, 38vw, 29rem);
+    grid-template-columns: min(58%, calc(var(--feature-height) * var(--publication-ratio))) minmax(0, 1fr);
+  }
+
+  .create-publication-feature-media {
+    height: auto;
+    aspect-ratio: var(--publication-ratio);
   }
 }

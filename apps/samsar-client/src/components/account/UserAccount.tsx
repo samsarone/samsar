@@ -3,7 +3,7 @@ import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import InferenceModelSelect from '../common/InferenceModelSelect.jsx';
 import { supportsInferenceEffort } from '../../utils/inferenceModelChoices.mjs';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { FaBars, FaChevronCircleLeft } from "react-icons/fa";
@@ -40,7 +40,6 @@ import {
   isModelAdaptersAccountPath,
 } from "../../utils/modelAdapterPreferences.mjs";
 import {
-  normalizeDeploymentInferenceModelValue,
   resolveAllowedInferenceModelOption,
 } from "../../utils/deploymentProviders.js";
 
@@ -56,10 +55,6 @@ const VIDEO_FPS_OPTIONS = [
 
 function getVideoFpsOption(value) {
   return VIDEO_FPS_OPTIONS.find((option) => option.value === Number(value)) || VIDEO_FPS_OPTIONS[0];
-}
-
-function normalizeInferenceModelValue(value) {
-  return normalizeDeploymentInferenceModelValue(value) || DEFAULT_TEXT_MODEL;
 }
 
 function getInferenceModelOption(value, options = INFERENCE_MODEL_TYPES) {
@@ -145,20 +140,6 @@ export default function UserAccount() {
     getAssistantModelOption(DEFAULT_TEXT_MODEL)
   );
   const [videoFps, setVideoFps] = useState(VIDEO_FPS_OPTIONS[0]);
-  const pendingModelPreferenceSyncKeyRef = useRef("");
-
-  const syncUserDetailsSilently = (payload) => {
-    if (!payload || Object.keys(payload).length === 0) return;
-    axios
-      .post(`${PROCESSOR_SERVER}/users/update`, payload, getHeaders())
-      .then((res) => {
-        if (res.data) {
-          setUser(res.data);
-        }
-        getUserAPI();
-      })
-      .catch(() => undefined);
-  };
 
   useEffect(() => {
     if (!user) return;
@@ -171,45 +152,8 @@ export default function UserAccount() {
     setAssistantModel(nextAssistantModel);
     setNotifyOnCompletion(!!user.selectedNotifyOnCompletion);
     setVideoFps(getVideoFpsOption(user.videoFramesPerSecond));
-    const canReconcileModelPreferences =
-      !isStandaloneModelFilteringEnabled ||
-      (!isInferenceModelAvailabilityLoading && hasConfiguredInferenceModels);
-    if (canReconcileModelPreferences) {
-      const modelPreferencePayload: Record<string, string> = {};
-      if (
-        nextInferenceModel?.value &&
-        normalizeInferenceModelValue(user.selectedInferenceModel) !==
-          normalizeInferenceModelValue(nextInferenceModel.value)
-      ) {
-        modelPreferencePayload.selectedInferenceModel = nextInferenceModel.value;
-      }
-      if (user.selectedInferenceEffort !== nextInferenceEffort.value) {
-        modelPreferencePayload.selectedInferenceEffort = nextInferenceEffort.value;
-      }
-      if (
-        nextAssistantModel?.value &&
-        normalizeInferenceModelValue(user.selectedAssistantModel) !==
-          normalizeInferenceModelValue(nextAssistantModel.value)
-      ) {
-        modelPreferencePayload.selectedAssistantModel = nextAssistantModel.value;
-      }
-
-      const modelPreferenceSyncKey = JSON.stringify(modelPreferencePayload);
-      if (Object.keys(modelPreferencePayload).length === 0) {
-        pendingModelPreferenceSyncKeyRef.current = "";
-      } else if (pendingModelPreferenceSyncKeyRef.current !== modelPreferenceSyncKey) {
-        pendingModelPreferenceSyncKeyRef.current = modelPreferenceSyncKey;
-        syncUserDetailsSilently(modelPreferencePayload);
-      }
-    }
-  }, [
-    assistantModelOptions,
-    hasConfiguredInferenceModels,
-    inferenceModelOptions,
-    isStandaloneModelFilteringEnabled,
-    isInferenceModelAvailabilityLoading,
-    user,
-  ]);
+    // Provider availability can change. Only picker actions persist a preference.
+  }, [assistantModelOptions, inferenceModelOptions, user]);
 
   useEffect(() => {
     setDisplayPanel(resolvePanelFromPath());
@@ -576,7 +520,7 @@ export default function UserAccount() {
                       </div>
 
                       <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
-                        <div className="min-w-0 space-y-2 sm:col-span-3">
+                        <div data-help-target="account-assistant" className="min-w-0 space-y-2 sm:col-span-3">
                           <p className="text-sm font-semibold">{uiText("Assistant model")}</p>
                           <InferenceModelSelect
                             groupByFamily={false}

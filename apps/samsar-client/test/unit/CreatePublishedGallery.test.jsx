@@ -1,5 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { Context as ResponsiveContext } from 'react-responsive';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CreatePublishedGallery, { resolvePublishedMediaUrl } from '../../src/components/landing/CreatePublishedGallery.jsx';
 import { setUiLanguage } from '../../src/utils/localization.js';
@@ -23,7 +22,7 @@ beforeEach(() => {
   observers.length = 0;
   vi.stubGlobal('fetch', vi.fn(() => respond([publication('one')])));
   vi.stubGlobal('IntersectionObserver', class {
-    constructor(callback) { this.callback = callback; this.disconnect = vi.fn(); observers.push(this); }
+    constructor(callback, options) { this.callback = callback; this.options = options; this.disconnect = vi.fn(); observers.push(this); }
     observe(element) { this.element = element; }
   });
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
@@ -61,7 +60,7 @@ it('initially mounts lazy thumbnails with the saved aspect ratio, without mounti
   expect(container.querySelectorAll('video')).toHaveLength(0);
   expect([...container.querySelectorAll('img')].every((img) => img.getAttribute('loading') === 'lazy' && img.getAttribute('decoding') === 'async')).toBe(true);
   expect(fetch).toHaveBeenCalledOnce();
-  expect(fetch.mock.calls[0][0]).toMatch(/\/publication\?limit=32$/);
+  expect(fetch.mock.calls[0][0]).toMatch(/\/publication\?limit=32&sort=recommended$/);
   expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: 'omit', signal: expect.any(AbortSignal) });
 });
 
@@ -98,6 +97,22 @@ it('loads another cursor on intersection, deduplicates items, and stops repeated
   expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 });
 
+it('preserves the ranked API order across appended pages', async () => {
+  fetch.mockImplementationOnce(() => respond([
+    publication('older-popular', { createdAt: '2026-08-20', stats: { views: 350 } }),
+    publication('new', { createdAt: '2026-08-21', stats: { views: 2 } }),
+  ], { hasMore: true, nextCursor: 'ranked-next' }))
+    .mockImplementationOnce(() => respond([publication('third')]));
+  render(<CreatePublishedGallery />);
+  await screen.findByRole('button', { name: 'Play Video new' });
+  await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
+  await screen.findByRole('button', { name: 'Play Video third' });
+  expect(screen.getAllByRole('button', { name: /^Play Video/ }).map(card => card.getAttribute('aria-label'))).toEqual([
+    'Play Video older-popular', 'Play Video new', 'Play Video third',
+  ]);
+  expect(new URL(fetch.mock.calls[1][0]).searchParams.get('sort')).toBe('recommended');
+});
+
 it('starts a fresh filtered feed and ignores a previous selection’s pending cursor', async () => {
   let finishCursor;
   fetch.mockImplementationOnce(() => respond([publication('first')], { hasMore: true, nextCursor: 'older' }))
@@ -106,17 +121,17 @@ it('starts a fresh filtered feed and ignores a previous selection’s pending cu
   const view = render(<CreatePublishedGallery inferenceModel="one" videoModel="first-model" language="ja" />);
   await screen.findByRole('button', { name: 'Play Video first' });
   expect(screen.getByText('one · first-model · Japanese')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+  await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
   const [url, options] = fetch.mock.calls[1];
   expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
-    limit: '32', cursor: 'older', inferenceModel: 'one', videoModel: 'first-model', language: 'ja',
+    limit: '32', sort: 'recommended', cursor: 'older', inferenceModel: 'one', videoModel: 'first-model', language: 'ja',
   });
   view.rerender(<CreatePublishedGallery inferenceModel="two" videoModel="next-model" language="auto" />);
   await screen.findByRole('button', { name: 'Play Video current' });
   expect(screen.getByText('two · next-model')).toBeVisible();
   expect(options.signal.aborted).toBe(true);
   expect(Object.fromEntries(new URL(fetch.mock.calls[2][0]).searchParams)).toEqual({
-    limit: '32', inferenceModel: 'two', videoModel: 'next-model',
+    limit: '32', sort: 'recommended', inferenceModel: 'two', videoModel: 'next-model',
   });
   await act(async () => finishCursor(await respond([publication('outdated')])));
   expect(screen.queryByRole('button', { name: 'Play Video first' })).toBeNull();
@@ -129,8 +144,34 @@ it('follows an empty filtered page to the next matching playable result', async 
   render(<CreatePublishedGallery videoModel="chosen" />);
   await screen.findByRole('button', { name: 'Play Video visible' });
   expect(Object.fromEntries(new URL(fetch.mock.calls[1][0]).searchParams)).toEqual({
-    limit: '32', videoModel: 'chosen', cursor: 'next-visible',
+    limit: '32', sort: 'recommended', videoModel: 'chosen', cursor: 'next-visible',
   });
+});
+
+it('paginates only the selected video model across publication shapes, languages and model settings', async () => {
+  fetch.mockImplementationOnce(() => respond([
+    publication('wide', { videoModel: 'chosen', inferenceModel: 'first-text', imageModel: 'first-image', language: 'ja' }),
+  ], { hasMore: true, nextCursor: 'more' })).mockImplementationOnce(() => respond([
+    publication('portrait', { videoModel: 'chosen', aspectRatio: '9:16', inferenceModel: 'other-text', imageModel: 'other-image', language: 'th' }),
+  ]));
+  render(<CreatePublishedGallery videoModel="chosen" isCreatePage />);
+  const first = await screen.findByRole('button', { name: 'Play Video wide' });
+  await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
+  const portrait = await screen.findByRole('button', { name: 'Play Video portrait' });
+  expect(Number(portrait.style.aspectRatio)).toBeCloseTo(9 / 16);
+  expect(screen.getByRole('button', { name: 'Play Video wide' })).toBe(first);
+  expect(fetch.mock.calls.map(([url]) => new URL(url).search)).toEqual([
+    '?limit=32&sort=recommended&videoModel=chosen',
+    '?limit=32&sort=recommended&videoModel=chosen&cursor=more',
+  ]);
+  expect(observers.at(-1).disconnect).toHaveBeenCalled();
+});
+
+it('never falls back to another model when the selected model has no videos', async () => {
+  fetch.mockImplementation(() => respond([]));
+  const view = await act(async () => render(<CreatePublishedGallery videoModel="chosen" isCreatePage />));
+  expect(view.container).toBeEmptyDOMElement();
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it('plays only the selected publication and shows its saved prompt and model snapshot', async () => {
@@ -166,7 +207,7 @@ it('keeps already loaded thumbnails and retries the failed page without starting
     .mockImplementationOnce(() => respond([publication('two')]));
   render(<CreatePublishedGallery />);
   await screen.findByRole('button', { name: 'Play Video one' });
-  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+  await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
   await screen.findByText('Unable to load videos.');
   expect(screen.getByRole('button', { name: 'Play Video one' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -194,41 +235,40 @@ it('aborts pending feed requests when the landing page unmounts', () => {
 });
 
 
-it.each([
-  [375, [8, 8, 8, 8]],
-  [768, [12, 12, 8]],
-  [1280, [16, 16]],
-])('fills mosaic pages and supports bounded keyboard navigation at %ipx', async (width, expectedCounts) => {
-  const shapes = ['9:16', '1:1', '16:9', '4:3'];
-  const items = Array.from({ length: 32 }, (_, index) =>
-    publication(String(index + 1), { aspectRatio: shapes[index % shapes.length] }));
-  fetch.mockImplementation(() => respond(items));
-  const { container } = render(
-    <ResponsiveContext.Provider value={{ width }}><CreatePublishedGallery /></ResponsiveContext.Provider>
-  );
-  const carousel = await screen.findByRole('group', { name: 'Published videos' });
-  const slides = within(carousel).getAllByRole('group', { name: /^Page \d+ of \d+$/ });
-  expect(slides.map((slide) => within(slide).getAllByRole('button').length)).toEqual(expectedCounts);
-  slides.forEach((slide, index) => Object.defineProperty(slide, 'offsetLeft', { configurable: true, value: index * width }));
-  const end = (slides.length - 1) * width;
-  carousel.scrollTo = vi.fn();
-  const previous = screen.getByRole('button', { name: 'Previous videos' });
-  const next = screen.getByRole('button', { name: 'Next videos' });
-  expect(previous).toBeDisabled();
-  fireEvent.click(next);
-  expect(carousel.scrollTo).toHaveBeenLastCalledWith({ left: width, behavior: 'smooth' });
-  expect(previous).toBeEnabled();
-  fireEvent.keyDown(carousel, { key: 'End' });
-  expect(carousel.scrollTo).toHaveBeenLastCalledWith({ left: end, behavior: 'smooth' });
-  expect(next).toBeDisabled();
-  fireEvent.keyDown(carousel, { key: 'ArrowLeft' });
-  expect(carousel.scrollTo).toHaveBeenLastCalledWith({ left: end - width, behavior: 'smooth' });
-  fireEvent.keyDown(carousel, { key: 'Home' });
-  expect(carousel.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
-  expect(previous).toBeDisabled();
-  fireEvent.keyDown(carousel, { key: 'ArrowRight' });
-  expect(carousel.scrollTo).toHaveBeenLastCalledWith({ left: width, behavior: 'smooth' });
-  expect(container.querySelectorAll('video')).toHaveLength(0);
+it('opens the featured video’s details independently of playback and uses its recorded model snapshot', async () => {
+  fetch.mockImplementation(() => respond([publication('one', {
+    aspectRatio: null, videoWidth: 1080, videoHeight: 1920,
+    inferenceModel: 'legacy-text', imageModel: 'legacy-image', videoModel: 'legacy-video',
+    generationModels: { inference: ['original-text'], image: ['first-image', 'second-image'], video: ['chosen'] },
+  })]));
+  render(<CreatePublishedGallery videoModel="chosen" isCreatePage />);
+  const info = await screen.findByRole('button', { name: 'Generation details for Video one' });
+  expect(screen.getByRole('button', { name: 'Play Video one' })).toHaveClass('create-publication-feature');
+  fireEvent.click(info);
+  const tooltip = await screen.findByRole('tooltip');
+  expect(info).toHaveAttribute('aria-describedby', tooltip.id);
+  expect(tooltip).toHaveTextContent('Aspect ratio9:16');
+  expect(tooltip).toHaveTextContent('Text modeloriginal-text');
+  expect(tooltip).toHaveTextContent('Image modelfirst-image, second-image');
+  expect(tooltip).toHaveTextContent('Video modelchosen');
+  expect(tooltip).not.toHaveTextContent('legacy');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(info, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('distinguishes missing metadata from layout defaults and reads scalar model fields on older videos', async () => {
+  fetch.mockImplementation(() => respond([publication('legacy', { aspectRatio: null, imageModel: 'legacy-image' }), publication('other')]));
+  render(<CreatePublishedGallery isCreatePage />);
+  const info = await screen.findByRole('button', { name: 'Generation details for Video legacy' });
+  fireEvent.click(info);
+  const tooltip = await screen.findByRole('tooltip');
+  expect(tooltip).toHaveTextContent('Aspect ratioNot recorded');
+  expect(tooltip).toHaveTextContent('Image modellegacy-image');
+  expect(tooltip).not.toHaveTextContent('16:9');
+  fireEvent.pointerDown(document.body);
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
 });
 
 it('filters hidden publications and unsafe playback URLs while keeping frame-only fallbacks', async () => {
@@ -246,6 +286,27 @@ it('filters hidden publications and unsafe playback URLs while keeping frame-onl
 });
 
 
+it('reveals cached thumbnails whose load event has already fired', async () => {
+  const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+  const width = vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(300);
+  try {
+    render(<CreatePublishedGallery />);
+    const card = await screen.findByRole('button', { name: 'Play Video one' });
+    await waitFor(() => expect(card.querySelector('.create-publication-thumbnail')).toHaveAttribute('data-state', 'ready'));
+  } finally { complete.mockRestore(); width.mockRestore(); }
+});
+
+it('replaces a failed thumbnail with a static playable fallback', async () => {
+  render(<CreatePublishedGallery />);
+  const card = await screen.findByRole('button', { name: 'Play Video one' });
+  expect(card.querySelector('.create-publication-thumbnail')).toHaveAttribute('data-state', 'loading');
+  fireEvent.error(card.querySelector('img'));
+  expect(card.querySelector('.create-publication-thumbnail')).toHaveAttribute('data-state', 'unavailable');
+  expect(card.querySelector('.create-publication-placeholder, img')).toBeNull();
+  fireEvent.click(card);
+  expect(screen.getByLabelText('Video preview')).toBeVisible();
+});
+
 it('shows an accessible mosaic skeleton while the first publication request is pending', () => {
   fetch.mockReturnValue(new Promise(() => {}));
   const { container } = render(<CreatePublishedGallery />);
@@ -261,8 +322,8 @@ it('keeps existing cards mounted while a subsequent page shows skeleton placehol
     .mockImplementationOnce(() => new Promise((resolve) => { finishPage = resolve; }));
   render(<CreatePublishedGallery />);
   const first = await screen.findByRole('button', { name: 'Play Video one' });
-  fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
-  expect(screen.getByRole('status', { name: 'Loading videos...' })).toBeVisible();
+  await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
+  expect(screen.getByRole('status', { name: 'Loading videos...' }).querySelectorAll('.create-gallery-skeleton-block')).toHaveLength(3);
   expect(screen.getByRole('button', { name: 'Play Video one' })).toBe(first);
   await act(async () => { finishPage(await respond([publication('two')])); });
   await screen.findByRole('button', { name: 'Play Video two' });

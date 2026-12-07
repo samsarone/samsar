@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from './SamsarExternalInferenceAdapter.js';
 import AssistantWorkspace from './schema/AssistantWorkspace.js';
 import { createAssistantStreamPublisher } from './AssistantStreamPublisher.js';
 import { getDBConnectionString } from './DBConnection.js';
@@ -195,6 +196,7 @@ function isCurrentAssistantRequest(session, request) {
 }
 
 function getAssistantRequestInferenceModel(inferenceModel) {
+  if (!inferenceModel) return getAvailableDefaultInferenceModel();
   if (isGeminiInferenceModel(inferenceModel) || isKimiK3InferenceModel(inferenceModel)) {
     return typeof inferenceModel === 'string' && inferenceModel.trim()
       ? inferenceModel.trim()

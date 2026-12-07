@@ -7,14 +7,14 @@ import { getModelForUserInferenceModel } from "../../utils/ModelUtils.js";
 
 
 import { sendSessionThemeMessageRequest } from "../../../agent/MovieCreatorAgent.js";
-import { normalizeInferenceModel } from "../../../../consts/InferenceModels.js";
+import { getDefaultUserInferenceModel, normalizeInferenceModel } from "../../../../consts/InferenceModels.js";
 
 const API_KEY = process.env.OPENAI_API_KEY;
 const openai = new OpenAI({ apiKey: API_KEY || '' });
 
 export async function extractThemeFromInputPayload(
   payload,
-  inferenceModel = 'gpt-6.2-astra',
+  inferenceModel = getDefaultUserInferenceModel(),
   options = {},
 ) {
 

@@ -9,6 +9,7 @@ vi.mock('../../src/components/assistant/AssistantHome.jsx', () => ({ default: pr
   <button onClick={props.onOpen}>Open assistant</button>
   <button disabled={props.isAssistantQueryGenerating} onClick={() => props.submitAssistantQuery('Join my clips')}>Send query</button>
   <output>{props.sessionId || 'No conversation'}</output>
+  {props.deliveryError && <div role="alert">{props.deliveryError.message}<button onClick={props.onRetryDelivery}>Retry</button></div>}
   {props.sessionMessages.map((message, i) => <p key={i}>{message.content}</p>)}
 </> }));
 const id = '123456789012345678901234';
@@ -32,6 +33,25 @@ it('creates the owner-scoped conversation lazily and submits fresh view context 
     assistantContext: { page: 'audio', view: 'join', selectedCount: 3 }, stream: true });
   expect(axios.get.mock.calls[0][0]).toContain('workspace=audio');
   view.unmount();
+});
+
+it('keeps Create history separate from Audio and sends current draft settings only when asked', async () => {
+  const context = { version: 1, page: 'create', view: 'compose', draft: '', selectedModel: 'claude-fable-5.2',
+    selectedImageModel: 'GPTIMAGE2.5', selectedVideoModel: 'HAPPYHORSEI2V', duration: 60,
+    aspectRatio: '16:9', language: 'ja', locale: 'th' };
+  const view = render(<WorkspaceAssistant ownerId="owner" workspace="create" context={context} />);
+  expect(axios.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Open assistant'));
+  await waitFor(() => expect(screen.getByText(id)).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByText('Send query')).toBeEnabled());
+  expect(axios.post.mock.calls[0][1]).toEqual({ workspace: 'create' });
+  expect(axios.get.mock.calls[0][0]).toContain('workspace=create');
+  const revised = { ...context, draft: 'A night train in Kyoto', duration: 30, aspectRatio: '9:16' };
+  view.rerender(<WorkspaceAssistant ownerId="owner" workspace="create" context={revised} />);
+  await act(async () => fireEvent.click(screen.getByText('Send query')));
+  expect(axios.post.mock.calls.find(([url]) => url.endsWith('/submit_assistant_query'))[1]).toMatchObject({
+    workspace: 'create', assistantContext: revised, assistantSessionVersion: 3,
+  });
 });
 
 it('offers a retry after workspace initialization fails without creating a video project', async () => {

@@ -3,8 +3,10 @@ import { DEFAULT_IMAGE_MODEL, resolveGenerationModelDefaults } from '../../utils
 import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText, getUiLanguage } from '../../utils/localization.js';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
+import { useMediaQuery } from 'react-responsive';
+import CanvasControlBar from '../video/toolbars/CanvasControlBar.jsx';
 import { useParams } from 'react-router-dom';
 import { toast, ToastContainer } from 'react-toastify';
 import { FaCheck, FaTimes } from 'react-icons/fa';
@@ -395,7 +397,7 @@ export default function ImageStudioHome() {
 
   const canvasRef = useRef(null);
   const canvasViewportRef = useRef(null);
-  const canvasSurfaceRef = useRef(null);
+  const showWorkspaceControls = useMediaQuery({ maxWidth: 1023 });
   const [canvasZoomMode, setCanvasZoomMode] = useState(() => {
     if (typeof window === 'undefined') {
       return 'fit';
@@ -414,8 +416,7 @@ export default function ImageStudioHome() {
       window.localStorage.getItem(IMAGE_STUDIO_CANVAS_ZOOM_SCALE_STORAGE_KEY)
     );
   });
-  const [canvasDisplayScale, setCanvasDisplayScale] = useState(1);
-  const [canvasDisplaySize, setCanvasDisplaySize] = useState({ width: null, height: null });
+  const [fitScale, setFitScale] = useState(1);
   const [isCanvasDragActive, setIsCanvasDragActive] = useState(false);
   const [isCanvasDropProcessing, setIsCanvasDropProcessing] = useState(false);
   const canvasDragDepthRef = useRef(0);
@@ -436,19 +437,20 @@ export default function ImageStudioHome() {
     [aspectRatio, sessionDetails?.canvasDimensions]
   );
   const isCanvasManualZoom = canvasZoomMode === 'manual';
-  const canvasZoomPercent = Math.round(canvasZoomScale * 100);
-  const canZoomInCanvas = canvasZoomScale < IMAGE_STUDIO_CANVAS_ZOOM_MAX - 0.001;
-  const canZoomOutCanvas = canvasZoomScale > IMAGE_STUDIO_CANVAS_ZOOM_MIN + 0.001;
+  const displayScale = isCanvasManualZoom ? canvasZoomScale : fitScale;
+  const canvasZoomPercent = Math.round(displayScale * 100);
+  const canZoomInCanvas = displayScale < IMAGE_STUDIO_CANVAS_ZOOM_MAX - 0.001;
+  const canZoomOutCanvas = displayScale > IMAGE_STUDIO_CANVAS_ZOOM_MIN + 0.001;
 
   const zoomCanvasIn = useCallback(() => {
     setCanvasZoomMode('manual');
-    setCanvasZoomScale((prevScale) => clampImageStudioCanvasZoom(prevScale + IMAGE_STUDIO_CANVAS_ZOOM_STEP));
-  }, []);
+    setCanvasZoomScale(clampImageStudioCanvasZoom(displayScale + IMAGE_STUDIO_CANVAS_ZOOM_STEP));
+  }, [displayScale]);
 
   const zoomCanvasOut = useCallback(() => {
     setCanvasZoomMode('manual');
-    setCanvasZoomScale((prevScale) => clampImageStudioCanvasZoom(prevScale - IMAGE_STUDIO_CANVAS_ZOOM_STEP));
-  }, []);
+    setCanvasZoomScale(clampImageStudioCanvasZoom(displayScale - IMAGE_STUDIO_CANVAS_ZOOM_STEP));
+  }, [displayScale]);
 
   const resetCanvasZoom = useCallback(() => {
     setCanvasZoomMode('fit');
@@ -1910,90 +1912,34 @@ export default function ImageStudioHome() {
     resolvedCanvasDimensions,
   ]);
 
-  const updateCanvasDisplayScale = useCallback(() => {
-    const viewportNode = canvasViewportRef.current;
-    const surfaceNode = canvasSurfaceRef.current;
-    if (!viewportNode || !surfaceNode) return;
-
-    const viewportWidth = viewportNode.clientWidth;
-    const viewportHeight = viewportNode.clientHeight;
-    const surfaceWidth = surfaceNode.offsetWidth;
-    const surfaceHeight = surfaceNode.offsetHeight;
-
-    if (!viewportWidth || !viewportHeight || !surfaceWidth || !surfaceHeight) return;
-
-    const isDesktopViewport = viewportWidth >= 1024;
-    const horizontalMargin = isDesktopViewport ? 48 : 24;
-    const verticalMargin = isDesktopViewport ? 48 : 24;
-    const availableWidth = Math.max(viewportWidth - horizontalMargin * 2, 1);
-    const availableHeight = Math.max(viewportHeight - verticalMargin * 2, 1);
-    const nextScale = Math.min(1, availableWidth / surfaceWidth, availableHeight / surfaceHeight);
-    const safeScale = Number.isFinite(nextScale) && nextScale > 0 ? nextScale : 1;
-
-    setCanvasDisplayScale((prevScale) =>
-      Math.abs(prevScale - safeScale) < 0.001 ? prevScale : safeScale
-    );
-
-    const nextWidth = Math.max(1, Math.floor(surfaceWidth * safeScale));
-    const nextHeight = Math.max(1, Math.floor(surfaceHeight * safeScale));
-    setCanvasDisplaySize((prevSize) =>
-      prevSize.width === nextWidth && prevSize.height === nextHeight
-        ? prevSize
-        : { width: nextWidth, height: nextHeight }
-    );
-  }, []);
-
   const isCanvasStudioDisplay =
     Boolean(currentLayer && sessionDetails) &&
     currentLayer?.imageSession?.generationStatus !== 'PENDING' &&
     currentCanvasAction !== TOOLBAR_ACTION_VIEW.SHOW_LIBRARY_DISPLAY;
 
+  useLayoutEffect(() => {
+    const viewport = canvasViewportRef.current;
+    if (!viewport || !isCanvasStudioDisplay || isCanvasManualZoom) return;
+    // Measure the scrollport, independent of the stage and its presentation zoom.
+    const fit = () => {
+      if (viewport.clientWidth && viewport.clientHeight) {
+        setFitScale(Math.min(1, viewport.clientWidth / resolvedCanvasDimensions.width,
+          viewport.clientHeight / resolvedCanvasDimensions.height));
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [isCanvasManualZoom, isCanvasStudioDisplay, resolvedCanvasDimensions]);
+
   useEffect(() => {
     if (!isCanvasStudioDisplay) {
-      setCanvasDisplayScale(1);
-      setCanvasDisplaySize({ width: null, height: null });
       setIsCanvasDragActive(false);
       setIsCanvasDropProcessing(false);
       canvasDragDepthRef.current = 0;
-      return;
     }
-
-    if (isCanvasManualZoom) {
-      setCanvasDisplayScale(1);
-      setCanvasDisplaySize({ width: null, height: null });
-      return;
-    }
-
-    const recalc = () => updateCanvasDisplayScale();
-    const frameId = window.requestAnimationFrame(recalc);
-
-    window.addEventListener('resize', recalc);
-
-    let resizeObserver;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(recalc);
-      if (canvasViewportRef.current) {
-        resizeObserver.observe(canvasViewportRef.current);
-      }
-      if (canvasSurfaceRef.current) {
-        resizeObserver.observe(canvasSurfaceRef.current);
-      }
-    }
-
-    return () => {
-      window.cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', recalc);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      }
-    };
-  }, [
-    isCanvasManualZoom,
-    isCanvasStudioDisplay,
-    resolvedCanvasDimensions.height,
-    resolvedCanvasDimensions.width,
-    updateCanvasDisplayScale,
-  ]);
+  }, [isCanvasStudioDisplay]);
 
   let viewDisplay = <span />;
   if (!currentLayer || !sessionDetails) {
@@ -2020,169 +1966,135 @@ export default function ImageStudioHome() {
     );
   } else {
     const canvasInternalLoading = isGenerationPending || isOutpaintPending;
-    const canvasSurface =
-      colorMode === 'dark'
-        ? 'bg-[#181b24] border border-[#3a4050] shadow-[0_16px_36px_rgba(0,0,0,0.28)]'
-        : 'bg-[#f1f5f9] border border-slate-300';
-    const canvasDropSurfaceHighlight = isCanvasDragActive
-      ? colorMode === 'dark'
-        ? '!border-[#f6c453] bg-[#f6c453]/10 shadow-[0_0_24px_rgba(246,196,83,0.12)]'
-        : '!border-rose-400 bg-rose-50 shadow-[0_0_18px_rgba(244,63,94,0.10)]'
-      : '';
-    const shouldScaleCanvas = !isCanvasManualZoom && canvasDisplayScale < 0.999;
-    const scaledCanvasWrapperStyle =
-      shouldScaleCanvas && canvasDisplaySize.width && canvasDisplaySize.height
-        ? {
-            width: `${canvasDisplaySize.width}px`,
-            height: `${canvasDisplaySize.height}px`,
-          }
-        : undefined;
-    const scaledCanvasSurfaceStyle = shouldScaleCanvas
-      ? {
-          transform: `scale(${canvasDisplayScale})`,
-          transformOrigin: 'top left',
-          willChange: 'transform',
-        }
-      : undefined;
-
     viewDisplay = (
-      <div className="inline-block relative" style={scaledCanvasWrapperStyle}>
+      <div className="grid h-max min-h-full w-max min-w-full place-items-center">
         <div
-          ref={canvasSurfaceRef}
-          className="inline-flex flex-col items-center gap-2"
-          style={scaledCanvasSurfaceStyle}
+          className={`relative w-max rounded-sm bg-surface shadow-lg ${isCanvasDragActive ? 'ring-2 ring-focus' : ''}`}
+          style={{ zoom: isCanvasManualZoom ? 1 : fitScale, '--image-overlay-zoom': isCanvasManualZoom ? 1 : 1 / fitScale }}
+          onDragEnter={handleCanvasDragEnter}
+          onDragOver={handleCanvasDragOver}
+          onDragLeave={handleCanvasDragLeave}
+          onDrop={handleCanvasDrop}
         >
-          <div
-            className={`relative ${canvasSurface} ${canvasDropSurfaceHighlight} rounded-xl px-4 py-6 inline-block cursor-pointer transition-colors duration-150`}
-            onDragEnter={handleCanvasDragEnter}
-            onDragOver={handleCanvasDragOver}
-            onDragLeave={handleCanvasDragLeave}
-            onDrop={handleCanvasDrop}
-          >
-            {(canvasInternalLoading || isCanvasDropProcessing) && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center">
-                <LoadingImageBase />
-              </div>
-            )}
-            {isCanvasDragActive && !isCanvasDropProcessing && (
-              <div
-                className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed text-sm font-medium ${
-                  colorMode === 'dark'
-                    ? 'border-[#f6c453]/70 bg-[#f6c453]/10 text-[#ffe0a3]'
-                    : 'border-rose-400/70 bg-rose-400/10 text-rose-500'
-                }`}
-              >{uiText("Drop image to upload")}</div>
-            )}
-            <VideoCanvasContainer
-              ref={canvasRef}
-              sessionDetails={sessionDetails}
-              activeItemList={activeItemList}
-              setActiveItemList={setActiveItemList}
-              editBrushWidth={editBrushWidth}
-              currentView={currentView}
-              editMasklines={editMasklines}
-              setEditMaskLines={setEditMaskLines}
-              currentCanvasAction={currentCanvasAction}
-              setCurrentCanvasAction={setCurrentCanvasAction}
-              fillColor={fillColor}
-              strokeColor={strokeColor}
-              selectedId={selectedId}
-              setSelectedId={setSelectedId}
-              buttonPositions={buttonPositions}
-              setButtonPositions={setButtonPositions}
-              selectedLayerType={selectedLayerType}
-              setSelectedLayerType={setSelectedLayerType}
-              applyFilter={() => {}}
-              applyFinalFilter={() => {}}
-              onChange={() => {}}
-              pencilColor={pencilColor}
-              pencilWidth={pencilWidth}
-              eraserWidth={eraserWidth}
-              sessionId={id}
-              selectedLayerId={currentLayer?._id?.toString?.() || ''}
-              exportAnimationFrames={() => {}}
-              currentLayerSeek={0}
-              currentLayer={currentLayer}
-              updateSessionActiveItemList={updateSessionLayerActiveItemList}
-              selectedLayerSelectShape={selectedLayerSelectShape}
-              setCurrentView={setCurrentView}
-              isLayerSeeking={false}
-              setEnableSegmentationMask={() => {}}
-              enableSegmentationMask={false}
-              segmentationData={[]}
-              setSegmentationData={() => {}}
-              isExpressGeneration={false}
-              removeVideoLayer={() => {}}
-              aspectRatio={aspectRatio}
-              canvasDimensions={resolvedCanvasDimensions}
-              promptAspectRatio={generationAspectRatio}
-              setPromptAspectRatio={setGenerationAspectRatio}
-              isAIVideoGenerationPending={false}
-              toggleStageZoom={() => {}}
-              stageZoomScale={canvasZoomScale}
-              requestRegenerateSubtitles={() => {}}
-              displayZoomType={canvasZoomMode}
-              aiVideoLayer={null}
-              aiVideoLayerType={null}
-              requestRegenerateAnimations={() => {}}
-              requestRealignLayers={() => {}}
-              totalDuration={0}
-              selectedEditModelValue={selectedEditModelValue}
-              createTextLayer={createTextLayer}
-              requestRealignToAiVideoAndLayers={() => {}}
-              requestLipSyncToSpeech={() => {}}
-              onPersistTextStyle={(nextStyle) =>
-                setTextConfig((prev) => ({
-                  ...(prev || {}),
-                  ...(nextStyle || {}),
-                }))
-              }
-              editorVariant="imageStudio"
-              setPromptText={setPromptText}
-              promptText={promptText}
-              submitGenerateRequest={submitGenerateRequest}
-              isGenerationPending={isGenerationPending}
-              selectedGenerationModel={selectedGenerationModel}
-              setSelectedGenerationModel={setSelectedGenerationModel}
-              generationError={generationError}
-              submitGenerateNewRequest={submitGenerateNewRequest}
-              isUpdateLayerPending={false}
-              setSelectedVideoGenerationModel={() => {}}
-              selectedVideoGenerationModel={null}
-              submitGenerateNewVideoRequest={() => {}}
-              videoPromptText=""
-              setVideoPromptText={() => {}}
-              openUploadDialog={openUploadDialog}
-              rightPanelView={currentView}
-              downloadCurrentFrame={() => {}}
-            />
-          </div>
+          {(canvasInternalLoading || isCanvasDropProcessing) && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center">
+              <LoadingImageBase />
+            </div>
+          )}
+          {isCanvasDragActive && !isCanvasDropProcessing && (
+            <div
+              className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed text-sm font-medium ${
+                colorMode === 'dark'
+                  ? 'border-[#f6c453]/70 bg-[#f6c453]/10 text-[#ffe0a3]'
+                  : 'border-rose-400/70 bg-rose-400/10 text-rose-500'
+              }`}
+            >{uiText("Drop image to upload")}</div>
+          )}
+          <VideoCanvasContainer
+            ref={canvasRef}
+            sessionDetails={sessionDetails}
+            activeItemList={activeItemList}
+            setActiveItemList={setActiveItemList}
+            editBrushWidth={editBrushWidth}
+            currentView={currentView}
+            editMasklines={editMasklines}
+            setEditMaskLines={setEditMaskLines}
+            currentCanvasAction={currentCanvasAction}
+            setCurrentCanvasAction={setCurrentCanvasAction}
+            fillColor={fillColor}
+            strokeColor={strokeColor}
+            selectedId={selectedId}
+            setSelectedId={setSelectedId}
+            buttonPositions={buttonPositions}
+            setButtonPositions={setButtonPositions}
+            selectedLayerType={selectedLayerType}
+            setSelectedLayerType={setSelectedLayerType}
+            applyFilter={() => {}}
+            applyFinalFilter={() => {}}
+            onChange={() => {}}
+            pencilColor={pencilColor}
+            pencilWidth={pencilWidth}
+            eraserWidth={eraserWidth}
+            sessionId={id}
+            selectedLayerId={currentLayer?._id?.toString?.() || ''}
+            exportAnimationFrames={() => {}}
+            currentLayerSeek={0}
+            currentLayer={currentLayer}
+            updateSessionActiveItemList={updateSessionLayerActiveItemList}
+            selectedLayerSelectShape={selectedLayerSelectShape}
+            setCurrentView={setCurrentView}
+            isLayerSeeking={false}
+            setEnableSegmentationMask={() => {}}
+            enableSegmentationMask={false}
+            segmentationData={[]}
+            setSegmentationData={() => {}}
+            isExpressGeneration={false}
+            removeVideoLayer={() => {}}
+            aspectRatio={aspectRatio}
+            canvasDimensions={resolvedCanvasDimensions}
+            promptAspectRatio={generationAspectRatio}
+            setPromptAspectRatio={setGenerationAspectRatio}
+            isAIVideoGenerationPending={false}
+            toggleStageZoom={() => {}}
+            stageZoomScale={isCanvasManualZoom ? canvasZoomScale : 1}
+            requestRegenerateSubtitles={() => {}}
+            displayZoomType={canvasZoomMode}
+            aiVideoLayer={null}
+            aiVideoLayerType={null}
+            requestRegenerateAnimations={() => {}}
+            requestRealignLayers={() => {}}
+            totalDuration={0}
+            selectedEditModelValue={selectedEditModelValue}
+            createTextLayer={createTextLayer}
+            requestRealignToAiVideoAndLayers={() => {}}
+            requestLipSyncToSpeech={() => {}}
+            onPersistTextStyle={(nextStyle) =>
+              setTextConfig((prev) => ({
+                ...(prev || {}),
+                ...(nextStyle || {}),
+              }))
+            }
+            editorVariant="imageStudio"
+            setPromptText={setPromptText}
+            promptText={promptText}
+            submitGenerateRequest={submitGenerateRequest}
+            isGenerationPending={isGenerationPending}
+            selectedGenerationModel={selectedGenerationModel}
+            setSelectedGenerationModel={setSelectedGenerationModel}
+            generationError={generationError}
+            submitGenerateNewRequest={submitGenerateNewRequest}
+            isUpdateLayerPending={false}
+            setSelectedVideoGenerationModel={() => {}}
+            selectedVideoGenerationModel={null}
+            submitGenerateNewVideoRequest={() => {}}
+            videoPromptText=""
+            setVideoPromptText={() => {}}
+            openUploadDialog={openUploadDialog}
+            rightPanelView={currentView}
+            downloadCurrentFrame={() => {}}
+          />
         </div>
       </div>
     );
   }
 
-  const mainWorkspaceShell =
-    `text-fg ${colorMode === 'dark' ? 'bg-[#0c0d12]' : 'bg-gradient-to-br from-[#e9edf7] via-[#eef3fb] to-white'}`;
-  const toolbarShell =
-    `bg-surface border-l border-line ${colorMode === 'dark' ? 'shadow-[0_1px_0_rgba(255,255,255,0.04)]' : ''}`;
-  const imageStudioRightPanelWidth = 'clamp(360px, 24vw, 460px)';
-  const canvasViewportLayout = isCanvasStudioDisplay
-    ? 'flex items-start justify-center overflow-auto'
-    : 'block overflow-auto';
-
   return (
-    <CommonContainer>
-      <div className={`${mainWorkspaceShell} flex h-[100vh] items-stretch pt-[56px]`}>
-        <div
-          ref={canvasViewportRef}
-          className={`min-w-0 flex-1 h-full ${canvasViewportLayout} px-6 pt-4 pb-6 text-center`}
-        >
-          {viewDisplay}
-        </div>
-        <div
-          className={`shrink-0 h-full overflow-y-auto pt-4 ${toolbarShell}`}
-          style={{ width: imageStudioRightPanelWidth }}
+    <CommonContainer responsiveNavigation>
+      <div className="media-editor-workspace">
+        <main className="relative isolate flex min-h-0 min-w-0 flex-col gap-2">
+          {showWorkspaceControls && isCanvasStudioDisplay && <CanvasControlBar editorVariant="imageStudio" />}
+          <div
+            ref={canvasViewportRef}
+            data-image-workspace
+            className={`workspace-scroll flex-1 text-center ${isCanvasStudioDisplay ? 'overflow-auto' : 'overflow-hidden'}`}
+          >
+            {viewDisplay}
+          </div>
+        </main>
+        <aside
+          aria-label={uiText("Image Editor")}
+          aria-busy={!currentLayer || !sessionDetails}
+          className="media-editor-tools app-panel rounded-xl border"
         >
           <ImageEditorToolbar
             currentViewDisplay={currentView}
@@ -2239,12 +2151,6 @@ export default function ImageStudioHome() {
             eraserWidth={eraserWidth}
             setEraserWidth={setEraserWidth}
             onCombineCurrentLayerItems={combineCurrentLayerItems}
-            zoomCanvasIn={zoomCanvasIn}
-            zoomCanvasOut={zoomCanvasOut}
-            resetCanvasZoom={resetCanvasZoom}
-            canvasZoomPercent={canvasZoomPercent}
-            canZoomInCanvas={canZoomInCanvas}
-            canZoomOutCanvas={canZoomOutCanvas}
           />
           <AssistantHome
             submitAssistantQuery={submitAssistantQuery}
@@ -2273,7 +2179,7 @@ export default function ImageStudioHome() {
             toastClassName="custom-toast"
             bodyClassName="custom-toast-body"
           />
-        </div>
+        </aside>
       </div>
     </CommonContainer>
   );

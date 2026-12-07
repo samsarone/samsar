@@ -1,46 +1,28 @@
-import { useUiLanguage } from '../../hooks/useUiLanguage.js';
-
-import { useColorMode } from '../../contexts/ColorMode.jsx';
+import { useMediaQuery } from 'react-responsive';
+import { useLocation } from 'react-router-dom';
 import { useLocalization } from '../../contexts/LocalizationContext.jsx';
+import { getWorkspacePageLabel } from '../../utils/workspacePageLabel.js';
 
 type BrandLogoProps = {
   onClick?: () => void;
-  className?: string;
 };
 
-export default function BrandLogo({ onClick, className = '' }: BrandLogoProps) {
-  useUiLanguage();
-  const { colorMode } = useColorMode();
-  const { t } = useLocalization();
-  const isDark = colorMode === 'dark';
-  const brandName = 'Samsar';
-  const studioLabel = t('common.studio');
-  const ariaLabel = `${brandName} ${studioLabel}`;
+export default function BrandLogo({ onClick }: BrandLogoProps) {
+  const { tx } = useLocalization();
+  const location = useLocation();
+  const isMobile = useMediaQuery({ maxWidth: 767 });
+  const label = tx(getWorkspacePageLabel(location, isMobile));
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-[8px] text-center transition-all duration-200 ease-out hover:-translate-y-[1px] ${
-        isDark
-          ? 'border border-white/[0.08] bg-white/[0.035] text-[#f4f6fb] shadow-[0_8px_24px_rgba(0,0,0,0.3)] hover:border-[#ff4655]/40 hover:bg-white/[0.055] hover:shadow-[0_12px_30px_rgba(255,70,85,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffe0a3]/70'
-          : 'border border-[#cbd6e6] bg-gradient-to-r from-[#d9e2f0] via-[#cfd9eb] to-[#e6ecf7] text-[#0f1a2f]'
-      } ${className}`}
-      aria-label={ariaLabel}
+      className="inline-flex h-11 w-fit min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-[#cbd6e6] bg-linear-to-r from-[#d9e2f0] via-[#cfd9eb] to-[#e6ecf7] px-2 transition duration-200 motion-safe:hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus dark:border-white/[0.08] dark:bg-none dark:bg-white/[0.035] dark:shadow-[0_8px_24px_rgba(0,0,0,0.3)] dark:hover:border-[#ff4655]/40 dark:hover:bg-white/[0.055] dark:hover:shadow-[0_12px_30px_rgba(255,70,85,0.14)]"
+      aria-label={`Samsar ${label}`}
     >
-      <span
-        className={`text-caption sm:text-[12px] font-black uppercase tracking-[0.18em] ${
-          isDark ? 'text-[#f4f6fb]' : 'text-[#0f1a2f]'
-        }`}
-      >
-        {brandName}
-      </span>
-      <span
-        className={`text-caption sm:text-[12px] font-black uppercase tracking-[0.18em] ${
-          isDark ? 'text-[#ff7f8a]' : 'text-[#ff6b3b]'
-        }`}
-      >
-        {studioLabel}
+      <img src="/images/samsar-3d.webp" alt="" width={36} height={36} className="size-7 shrink-0 sm:size-9" />
+      <span className="line-clamp-2 min-w-0 break-words text-start text-caption leading-tight font-black uppercase tracking-[0.18em] text-[#ff6b3b] sm:text-[12px] dark:text-[#ff7f8a]">
+        {label}
       </span>
     </button>
   );

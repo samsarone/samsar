@@ -623,3 +623,15 @@ for (const model of ['claude-opus-5.5', 'claude-fable-5.2']) {
     });
   });
 }
+
+test('a standalone installation without an inference route rejects an implicit completion before dispatch', async (t) => {
+  const previousEnv = process.env;
+  t.after(() => { process.env = previousEnv; });
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone' };
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected provider request'));
+  const expected = { code: 'NO_INFERENCE_MODEL_CONFIGURED' };
+  await assert.rejects(createCompatibleInferenceChatCompletion({ messages: [] }), expected);
+  await assert.rejects(sendAssistantMessageRequest([], ''), expected);
+  await assert.rejects(sendGPTImageAssistantMessageRequest([]), expected);
+  assert.equal(fetch.mock.callCount(), 0);
+});

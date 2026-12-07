@@ -21,11 +21,14 @@ const POST_PROCESSING_ACTIONS = Object.freeze([
   { key: 'clone_render', get label() { return uiText("Clone"); }, icon: FaClone },
   { key: 'advanced_edits', get label() { return uiText("Edits"); }, icon: FaCog },
 ]);
+const PREVIEW_ACTIONS = ['subtitles', 'retranslate', 'reroll_layers'].map(
+  key => POST_PROCESSING_ACTIONS.find(action => action.key === key),
+);
 
 export default function ExpressPostProcessingPanel({
   currentRenderHasOutro,
   postProcessingPendingAction,
-  postProcessingAction,
+  postProcessingAction: selectedAction,
   postProcessingForm,
   postProcessingAudioLanguage,
   canGenerateSubtitles,
@@ -47,12 +50,16 @@ export default function ExpressPostProcessingPanel({
   toggleRerollLayerIndex,
   toggleRerollLayerPlayback,
   extraClasses = '',
+  compact = false,
 }) {
   useUiLanguage();
   const { colorMode } = useColorMode();
   const mutedText = 'text-fg-muted';
   const hasExistingOutro = currentRenderHasOutro;
   const isAnyPostProcessingPending = Boolean(postProcessingPendingAction);
+  const actions = (compact ? PREVIEW_ACTIONS : POST_PROCESSING_ACTIONS)
+    .filter(action => canGenerateSubtitles || action.key !== 'subtitles');
+  const postProcessingAction = actions.some(action => action.key === selectedAction) ? selectedAction : '';
   const panelClass =
     `bg-surface-sunken text-fg ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`;
   const inputClass =
@@ -104,15 +111,26 @@ export default function ExpressPostProcessingPanel({
     postProcessingAction === 'reroll_layers' || postProcessingAction === 'retranslate'
       ? 'max-w-5xl'
       : 'max-w-3xl';
+  const boardClass = `rounded-xl p-3 ring-1 ${panelClass}`;
 
   return (
-    <div className={`mx-auto w-full ${panelWidthClass} rounded-xl p-3 ring-1 ${panelClass} ${extraClasses}`}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm font-semibold">{uiText("Post-processing")}</div>
-        <div className="flex flex-wrap items-center gap-2">
-          {POST_PROCESSING_ACTIONS
-            .filter((action) => canGenerateSubtitles || action.key !== 'subtitles')
-            .map((action) => {
+    <div className={`mx-auto w-full ${panelWidthClass} ${compact ? 'text-start' : boardClass} ${extraClasses}`}>
+      {compact ? (
+        <select
+          aria-label={uiText('Edit video')}
+          value={postProcessingAction}
+          onChange={event => selectPostProcessingAction(event.target.value)}
+          disabled={isAnyPostProcessingPending}
+          className={`${fieldClass} !min-h-11 !w-auto max-w-full font-medium`}
+        >
+          <option value="">{uiText('Edit video')}</option>
+          {actions.map(action => <option key={action.key} value={action.key}>{action.label}</option>)}
+        </select>
+      ) : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm font-semibold">{uiText("Post-processing")}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            {actions.map((action) => {
               const Icon = action.icon;
               const isActive = postProcessingAction === action.key;
               const isDisabled = isAnyPostProcessingPending;
@@ -134,10 +152,11 @@ export default function ExpressPostProcessingPanel({
                 </button>
               );
             })}
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="mt-3">
+      {postProcessingAction && <div className={compact ? `mt-2 ${boardClass}` : 'mt-3'}>
         {postProcessingAction === 'retranslate' && (
           <div className="space-y-3">
             <div className={`grid grid-cols-1 items-end gap-2 ${canGenerateSubtitles ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto]'}`}>
@@ -501,15 +520,15 @@ export default function ExpressPostProcessingPanel({
             >{uiText("{value0} Reroll selected scenes", { value0: isRerollPending ? <FaSpinner className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FaRedo className="h-3.5 w-3.5" aria-hidden="true" /> })}</button>
           </div>
         )}
-      </div>
+      </div>}
 
       {postProcessingError ? (
-        <div className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-500">
+        <div role="alert" className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm font-semibold text-red-500">
           {postProcessingError}
         </div>
       ) : null}
       {postProcessingMessage ? (
-        <div className={`mt-3 rounded-lg px-3 py-2 text-sm font-semibold ${
+        <div role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm font-semibold ${
           colorMode === 'dark'
             ? 'bg-emerald-400/10 text-emerald-200'
             : 'bg-emerald-50 text-emerald-700'

@@ -669,6 +669,14 @@ test('only an explicit GMICloud submit rejection with another scored image can r
   };
 
   assert.equal(canRetryRejectedGmiCloudSubmission(rejection, request), true);
+  const nativeSoundScene = {
+    ...request, model: 'SEEDANCE2.5I2V', isAudioVideoGeneration: true, generationType: 'sound_effect',
+  };
+  assert.equal(canRetryRejectedGmiCloudSubmission(rejection, nativeSoundScene), true);
+  assert.equal(canRetryRejectedGmiCloudSubmission(rejection, {
+    ...nativeSoundScene, videoLink: 'https://cdn.example.com/base.mp4',
+    samsarExternalProviderStage: 'sound_effect_generation',
+  }), false);
   assert.equal(canRetryRejectedGmiCloudSubmission(rejection, {
     ...request,
     attemptedFallbackStartImageSources: ['generations/alternate.png'],
@@ -1094,3 +1102,11 @@ for (const model of ['gpt-6.2-astra', 'gpt-6.1-sol', 'claude-opus-5.5', 'claude-
     }), { model, effort: 'high', authorization: '' });
   });
 }
+
+test('standalone sessions without a default retain their explicit inference setting', async (t) => {
+  const previousEnv = process.env;
+  t.after(() => { process.env = previousEnv; });
+  process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone' };
+  assert.deepEqual(await getInferenceSettingsForSession(), { model: '', authorization: '' });
+  assert.equal(await getInferenceModelForSession({ inferenceModel: 'claude-opus-5.5' }), 'claude-opus-5.5');
+});

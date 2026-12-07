@@ -98,3 +98,10 @@ for (const model of ['gpt-6.2-astra', 'gpt-6.1-sol', 'claude-opus-5.5', 'claude-
     }), { model, effort: 'high', authorization: undefined });
   });
 }
+
+test('an unavailable default leaves settings empty and preserves a saved model', () => {
+  assert.deepEqual(resolveRequestInferenceSettings({ fallback: '' }), { model: '', authorization: undefined });
+  assert.equal(resolveRequestInferenceModel({
+    user: { selectedInferenceModel: 'claude-opus-5.5' }, fallback: '',
+  }), 'claude-opus-5.5');
+});

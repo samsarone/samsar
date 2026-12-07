@@ -1,3 +1,4 @@
+import { getAvailableDefaultInferenceModel } from '../utils/SamsarExternalInferenceAdapter.js';
 
 import { Schema,model } from 'mongoose';
 
@@ -89,11 +90,11 @@ const userSchema = new Schema({
 
   userApiKeys: [UserAPIKey],
 
-  selectedInferenceModel: {type: String, default: 'gpt-6.2-astra'},
+  selectedInferenceModel: {type: String, default: getAvailableDefaultInferenceModel},
   selectedInferenceEffort: { type: String, enum: ['high', 'xhigh'], default: 'high' },
   selectedInferenceModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  selectedAssistantModel: {type: String, default: 'gpt-6.2-astra'},
+  selectedAssistantModel: {type: String, default: getAvailableDefaultInferenceModel},
   selectedAssistantModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
   selectedNotifyOnCompletion: {type: Boolean, default: false},
@@ -120,10 +121,10 @@ const userSchema = new Schema({
   backingTrackModel: { type: String, default: 'LYRIA3'},
   backingTrackModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  agentVideoModel: { type: String, default: 'RUNWAYML'},
+  agentVideoModel: { type: String, default: 'HAPPYHORSEI2V'},
   agentVideoModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
-  agentImageModel: { type: String, default: 'GPTIMAGE2'},
+  agentImageModel: { type: String, default: 'GPTIMAGE2.5'},
   agentImageModelAuthorization: { type: String, enum: ['native', 'deployed'], default: 'native' }, // native uses local provider credentials; deployed uses Samsar API key fallback.
 
   custom_adapters: { type: CustomAdapters, default: null },
