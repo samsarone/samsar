@@ -3,11 +3,11 @@
 // images. Run "node tests/schema-boundaries/images.mjs [standalone|production]".
 // Pass --snapshots before the edition to validate its source tree on the host.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { matchingSnapshotInstall } from './deployment-dependencies.mjs';
+import { stageSnapshotDependencies } from './deployment-dependencies.mjs';
 import { serviceDirectory, workspaceRoot } from './harness.mjs';
 
 const requested = process.argv.slice(2);
@@ -52,7 +52,6 @@ function runSnapshot(edition, service) {
   const checkout = standaloneCheckout || productionCheckout ? root :
     resolve(root, edition === 'standalone' ? 'samsar' : '../samsar-production');
   const directory = serviceDirectory(service, checkout);
-  const modules = matchingSnapshotInstall(directory, sourceRoot && serviceDirectory(service, sourceRoot));
   const staged = mkdtempSync(join(tmpdir(), 'samsar-image-schema-'));
   const options = {
     cwd: staged,
@@ -65,7 +64,7 @@ function runSnapshot(edition, service) {
     for (const path of ['package.json', 'package-lock.json', service === 'mail-processor' ? 'schema' : 'src']) {
       cpSync(join(directory, path), join(staged, path), { recursive: true });
     }
-    symlinkSync(modules, join(staged, 'node_modules'), 'dir');
+    stageSnapshotDependencies(staged, directory, sourceRoot && serviceDirectory(service, sourceRoot));
     if (edition === 'production' && service === 'processor') {
       cpSync(join(directory, 'app.js'), join(staged, 'app.js'));
       const overlay = join(checkout, 'docker/overlays/production-assets');

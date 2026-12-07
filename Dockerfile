@@ -31,7 +31,11 @@ RUN --network=none if [ "$SERVICE_PATH" = "services/assistant-query-processor" ]
     && rm -rf knowledge/snapshot knowledge/sources knowledge/__pycache__; fi
 RUN test -f package-lock.json \
   || (echo "Missing ${SERVICE_PATH}/package-lock.json. Commit the service lockfile before building." >&2; exit 1)
+RUN --mount=type=bind,source=packages/db,target=/tmp/schema-package,readonly \
+    node /tmp/schema-package/scripts/distribute.mjs --check-service /app
 RUN npm ci --omit=dev --include=optional --no-audit --no-fund
+RUN --network=none --mount=type=bind,source=services/processor/tests/schema-boundaries/images-probe.mjs,target=/tmp/schema-probe.mjs,readonly \
+    node --input-type=module - standalone "${SERVICE_PATH##*/}" < /tmp/schema-probe.mjs
 COPY packages/backblaze-native-client/ /app/node_modules/@samsar/backblaze-native-client/
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime

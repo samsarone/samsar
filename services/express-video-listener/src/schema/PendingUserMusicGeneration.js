@@ -1,10 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const pendingUserMusicGenerationSchema = new Schema({
-  sessionId: String,
-  rowLocked: { type: Boolean, default: false },
-}, { timestamps: true, strict: false });
-
-const PendingUserMusicGeneration = model('PendingUserMusicGeneration', pendingUserMusicGenerationSchema);
-
-export default PendingUserMusicGeneration;
+export default getModel(mongoose.connection, 'PendingUserMusicGeneration', { service: 'express-video-listener' });

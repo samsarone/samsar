@@ -1,9 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const imageBatchGenerationSchema = new Schema({
-  sessionId: String,
-}, { timestamps: true, strict: false });
-
-const ImageBatchGeneration = model('ImageBatchGeneration', imageBatchGenerationSchema);
-
-export default ImageBatchGeneration;
+export default getModel(mongoose.connection, 'ImageBatchGeneration', { service: 'express-video-listener' });

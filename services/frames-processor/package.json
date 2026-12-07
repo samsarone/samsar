@@ -24,7 +24,8 @@
     "canvas": "^3.2.3",
     "dotenv": "^16.4.5",
     "mongoose": "^8.22.1",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "@samsar/db": "file:vendor/samsar-db-1.0.0.tgz"
   },
   "overrides": {
     "tar": "7.5.22"

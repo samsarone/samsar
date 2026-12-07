@@ -49,6 +49,22 @@ function inspectCandidate(service, specifier, exportName, root = workspaceRoot) 
   });
 }
 
+test('every public service entry point still exports the shared schema for its original collection', async () => {
+  const [archive, live] = await getInventory();
+  const publicSchemas = live.filter(record => record.modelName !== 'License');
+  for (const record of publicSchemas) {
+    assert.ok(record.usesSharedSchema, record.service + '/' + record.file + ' must import @samsar/db');
+  }
+  for (const schema of archive) {
+    for (const source of schema.sources.filter(entry => services.has(entry.service))) {
+      const record = live.find(entry => entry.service === source.service && entry.file === source.file &&
+        entry.modelName === (source.modelName ?? schema.modelName) && schemaIdentity(entry) === schemaIdentity(schema));
+      assert.ok(record, 'Missing ' + source.service + '/' + source.file + ' for ' + schema.modelName);
+      for (const name of source.exports) assert.ok(record.exports.includes(name), source.file + ' lost export ' + name);
+    }
+  }
+});
+
 test('every persisted or embedded schema retains its historical field floor and each migrated declaration has the full union', async t => {
   const [archive, live] = await getInventory();
   const name = process.env.SAMSAR_SCHEMA_MODEL;
@@ -75,7 +91,7 @@ test('every persisted or embedded schema retains its historical field floor and 
     return;
   }
   const failures = auditSupersets(selection, variants, {
-    requireAll: process.env.SAMSAR_SCHEMA_REQUIRE_SUPERSET === '1' || Boolean(name), services,
+    requireAll: true, services,
   });
   if (name) {
     const differences = behaviorDifferences(variants);

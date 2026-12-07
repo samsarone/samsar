@@ -1,19 +1,4 @@
-import { Schema, model } from 'mongoose';
+import mongoose from 'mongoose';
+import { getModel } from '@samsar/db';
 
-const generationCreditTransactionSchema = new Schema({
-  userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
-  amount: { type: Number, required: true },
-  direction: { type: String, enum: ['debit', 'credit'], required: true },
-  source: { type: String, index: true },
-  idempotencyKey: String,
-  apiKeyId: { type: Schema.Types.ObjectId, default: null },
-  metadata: Schema.Types.Mixed,
-  balanceAfter: Number,
-}, { timestamps: true });
-
-generationCreditTransactionSchema.index({ userId: 1, createdAt: -1 });
-generationCreditTransactionSchema.index({ source: 1, createdAt: -1 });
-
-const GenerationCreditTransaction = model('GenerationCreditTransaction', generationCreditTransactionSchema);
-
-export default GenerationCreditTransaction;
+export default getModel(mongoose.connection, 'GenerationCreditTransaction', { service: 'express-video-listener' });

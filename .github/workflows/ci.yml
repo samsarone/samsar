@@ -29,6 +29,12 @@ jobs:
         with:
           node-version: 24
 
+      - name: Verify shared schema package and service archives
+        run: |
+          node packages/db/scripts/distribute.mjs --check
+          npm ci --prefix packages/db --workspaces=false --no-audit --no-fund
+          npm --prefix packages/db test
+
       - name: Install UI test dependencies
         run: |
           corepack enable
