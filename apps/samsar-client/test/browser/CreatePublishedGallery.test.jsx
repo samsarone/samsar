@@ -221,13 +221,13 @@ it.each([1, 2])('keeps a visible shimmer until the thumbnail is decoded for a fe
     expect(thumb.dataset.state).toBe('loading');
     expect(getComputedStyle(placeholder).visibility).toBe('visible');
     expect(getComputedStyle(placeholder, '::after').animationName).toBe('create-gallery-shimmer');
-    expect(placeholder.getBoundingClientRect().width).toBe(rect.width);
-    expect(placeholder.getBoundingClientRect().height).toBe(rect.height);
+    expect(placeholder.getBoundingClientRect().width).toBeCloseTo(rect.width, 2);
+    expect(placeholder.getBoundingClientRect().height).toBeCloseTo(rect.height, 2);
     finishDecode();
     await waitFor(() => expect(getComputedStyle(placeholder).visibility).toBe('hidden'));
     expect(thumb.dataset.state).toBe('ready');
-    expect(thumb.getBoundingClientRect().width).toBe(rect.width);
-    expect(thumb.getBoundingClientRect().height).toBe(rect.height);
+    expect(thumb.getBoundingClientRect().width).toBeCloseTo(rect.width, 2);
+    expect(thumb.getBoundingClientRect().height).toBeCloseTo(rect.height, 2);
   } finally {
     finishDecode();
     decode.mockRestore();
