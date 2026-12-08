@@ -13,6 +13,7 @@ for (const failure of ['connect', 'billing', 'poll']) {
     const state = { ticks: 0, connects: 0, polls: 0, billing: 0, errors: 0 };
     const context = vm.createContext({
       Date,
+      supportsMusicVideoImages: () => false,
       getTimeout: async () => { if (++state.ticks > 2) throw stop; },
       getDBConnectionString: async () => {
         state.connects++;

@@ -1741,7 +1741,7 @@ async function transcribeWithOpenAI(
     };
 
     const configuredAttempts = buildTranscriptionAttempts(transcriptionModel, wordTimestampModel);
-    const attempts = useSamsarAlignment
+    const attempts = useSamsarAlignment || options.requireWordTimings
       ? configuredAttempts.filter((attempt) => attempt.requiresExplicitWordTimings)
       : configuredAttempts;
 
@@ -1860,6 +1860,9 @@ async function transcribeWithOpenAI(
 
     const openAiTranscript = (typeof response === 'string') ? response : (response?.text || '');
     const rawWords = collectRawWordsFromResponse(response, languageCode);
+    if (options.requireWordTimings) {
+      return { words: rawWords, transcriptText: openAiTranscript, durationSeconds: effectiveDurationSeconds };
+    }
 
     let words = rawWords
       .map((w) => {
@@ -1898,6 +1901,7 @@ async function transcribeWithOpenAI(
       transcriptText: transcriptText && transcriptText.trim() ? transcriptText : openAiTranscript,
     };
   } catch (err) {
+    if (options.requireWordTimings) throw err;
     console.error('OpenAI transcription failed', err?.response?.data || err?.message || err);
 
     const fallbackTranscript = transcriptText?.trim() ? transcriptText : '';
@@ -1910,6 +1914,11 @@ async function transcribeWithOpenAI(
 
     return { words: normalizeAlignedWords(words, audioDurationSeconds), transcriptText: fallbackTranscript };
   }
+}
+
+// Queue consumers that require real word boundaries must retry on a missing or failed alignment.
+export function transcribeWithWordAlignment(audioFilePath, auditContext, options = {}) {
+  return transcribeWithOpenAI(audioFilePath, options.transcriptHint, null, null, auditContext, { ...options, requireWordTimings: true });
 }
 
 // ... (no changes in imports and initial code)

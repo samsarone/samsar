@@ -5,8 +5,12 @@ import { getHeaders } from '../../utils/web.jsx';
 import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
 
 const api = import.meta.env.VITE_PROCESSOR_API;
-// Each workspace has its own owner-scoped conversation before a media project exists.
-export default function WorkspaceAssistant({ context, ownerId, workspace = 'audio', loginHref }) {
+export default function WorkspaceAssistant(props) {
+  const key = JSON.stringify([props.ownerId, props.workspace || 'audio', props.draftId]);
+  return <WorkspaceConversation key={key} {...props} />;
+}
+
+function WorkspaceConversation({ context, ownerId, workspace = 'audio', draftId, loginHref }) {
   const [opened, setOpened] = useState(false);
   const [id, setId] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -19,11 +23,17 @@ export default function WorkspaceAssistant({ context, ownerId, workspace = 'audi
     let current = true;
     if (!ownerId || !opened) return;
     setLoadFailed(false);
-    axios.post(`${api}/assistants/workspace`, { workspace }, { ...getHeaders(), timeout: 15000 }).then(response => {
-      if (current) setId(response.data.id);
+    const address = draftId ? { workspace, draftId } : { workspace };
+    axios.post(`${api}/assistants/workspace`, address, { ...getHeaders(), timeout: 15000 }).then(response => {
+      if (!current) return;
+      if (!response.data?.id || (draftId && response.data.draftId !== draftId)) {
+        setLoadFailed(true);
+        return;
+      }
+      setId(response.data.id);
     }).catch(() => { if (current) setLoadFailed(true); });
     return () => { current = false; };
-  }, [ownerId, workspace, retry, opened]);
+  }, [ownerId, workspace, draftId, retry, opened]);
 
   const start = () => {
     guard.watch({ url: `${api}/assistants/assistant_query_stream?id=${encodeURIComponent(id)}&workspace=${workspace}`,

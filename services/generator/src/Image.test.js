@@ -1832,3 +1832,12 @@ test('branched prune preserves every branch when the first scene is the choice a
     sourceOptions,
   );
 });
+
+test('only production with the private module installed can claim T2MV frames and recover terminal outcomes', () => {
+  const now = new Date();
+  const community = __testOnly__.buildPendingImageGenerationEligibilityFilter(now, false);
+  assert.deepEqual(community.pipelineType, { $ne: 'T2MV' });
+  const production = __testOnly__.buildPendingImageGenerationEligibilityFilter(now, true);
+  assert.deepEqual(production.$or[1], { pipelineType: 'T2MV', operationType: 'GENERATE', musicVideoPublishedAt: null });
+  assert.ok(production.$and[0].$or.some(item => item.pipelineType === 'T2MV' && item.imageDeliveryPending));
+});

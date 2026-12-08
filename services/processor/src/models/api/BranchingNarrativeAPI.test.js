@@ -36,7 +36,7 @@ function buildSource(overrides = {}) {
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'COSMOS3SUPERI2V',
+    videoGenerationModel: 'HAPPYWANI2V',
     themeJson: { visualStyle: 'cinematic' },
     narrativeJson: { scenes: [{ visual: 'one' }, { visual: 'two' }], sounds: [] },
     movieResourceList: {
@@ -89,9 +89,9 @@ test('normalizes branching request id aliases and enforces the bounded integer l
     normalizeCreateBranchingNarrativePayload({
       narrative_request_id: '507f1f77bcf86cd799439011',
       num_levels: 2,
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     }).videoModel,
-    'COSMOS3SUPERI2V',
+    'HAPPYWANI2V',
   );
   assert.throws(
     () => normalizeCreateBranchingNarrativePayload({
@@ -214,7 +214,7 @@ test('submission scopes the source to its owner and creates an isolated branched
     payload: {
       request_id: sourceRequestId,
       num_levels: 2,
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     },
     dependencies: {
       queueCreateBranchingNarrativeRequest: (requestId) => queued.push(requestId),
@@ -225,8 +225,8 @@ test('submission scopes the source to its owner and creates an isolated branched
   assert.equal(createDocument.requestType, 'create_branching');
   assert.equal(createDocument.narrativeType, 'branched');
   assert.equal(createDocument.numLevels, 2);
-  assert.equal(createDocument.videoGenerationModel, 'COSMOS3SUPERI2V');
-  assert.equal(createDocument.sourceNarrativeSnapshot.videoGenerationModel, 'COSMOS3SUPERI2V');
+  assert.equal(createDocument.videoGenerationModel, 'HAPPYWANI2V');
+  assert.equal(createDocument.sourceNarrativeSnapshot.videoGenerationModel, 'HAPPYWANI2V');
   assert.equal(createDocument.sourceNarrativeRequestId, source._id);
   assert.deepEqual(createDocument.sourceNarrativeSnapshot.movieResourceList, source.movieResourceList);
   assert.notEqual(createDocument.sourceNarrativeSnapshot.movieResourceList, source.movieResourceList);
@@ -236,7 +236,7 @@ test('submission scopes the source to its owner and creates an isolated branched
   assert.equal(result.narrative_type, 'branched');
   assert.equal(result.source_narrative_request_id, sourceRequestId);
   assert.equal(result.num_levels, 2);
-  assert.equal(result.video_model, 'COSMOS3SUPERI2V');
+  assert.equal(result.video_model, 'HAPPYWANI2V');
 });
 
 test('interactive-video branching admission does not require a separate credit balance', async (t) => {
@@ -266,7 +266,7 @@ test('interactive-video branching admission does not require a separate credit b
     payload: {
       narrative_request_id: sourceRequestId,
       num_levels: 1,
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     },
     billingPolicy: NARRATIVE_BILLING_POLICIES.INCLUDED_IN_INTERACTIVE_VIDEO_RATE,
     dependencies: { queueCreateBranchingNarrativeRequest: () => true },
@@ -296,7 +296,7 @@ test('branching submission rejects missing sources before checking model consist
       payload: {
         narrative_request_id: '507f1f77bcf86cd799439011',
         num_levels: 1,
-        video_model: 'COSMOS3SUPERI2V',
+        video_model: 'HAPPYWANI2V',
       },
     }),
     (error) => error.code === 'NOT_FOUND' && error.status === 404,

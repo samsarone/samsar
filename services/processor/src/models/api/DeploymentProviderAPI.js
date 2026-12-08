@@ -52,14 +52,14 @@ export const DEPLOYMENT_PROVIDER_CAPABILITIES = Object.freeze({
   },
   alibabaCloud: {
     label: 'Alibaba Cloud',
-    requiredFor: ['Qwen 3.8 Max inference', 'Qwen Image 3.0 Pro', 'Wan2.7 Pro image', 'Happy Horse 1.1 video'],
-    models: ['QWEN3.8', 'QWENIMAGE3PRO', 'WAN2.7PRO', 'HAPPYHORSEI2V'],
+    requiredFor: ['Qwen 3.8 Max inference', 'Qwen Image 3.0 Pro', 'Wan2.7 Pro image', 'HappyWan video'],
+    models: ['QWEN3.8', 'QWENIMAGE3PRO', 'WAN2.7PRO', 'HAPPYWANI2V', 'HAPPYHORSEI2V'],
     actions: ['chat', 'assistant', 'image', 'video'],
   },
   fal: {
     label: 'FAL',
-    requiredFor: ['FAL image models', 'Seedream 5.5 image', 'Wan2.7 Pro image', 'FAL audio models', 'Seedance 2.0 video', 'Seedance 2.5 video', 'Seedance 2.5 Flash video', 'Happy Horse 1.1 video', 'lip sync', 'sound effects'],
-    models: ['NANOBANANA2', 'NANOBANANAPRO', 'SEEDREAM', 'KLINGIMAGE4', 'WAN2.7PRO', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'HAPPYHORSEI2V', 'MMAUDIO', 'LATENT_SYNC'],
+    requiredFor: ['FAL image models', 'Seedream 5.5 image', 'Wan2.7 Pro image', 'FAL audio models', 'Seedance 2.0 video', 'Seedance 2.5 video', 'Seedance 2.5 Flash video', 'HappyWan video', 'lip sync', 'sound effects'],
+    models: ['NANOBANANA2', 'NANOBANANAPRO', 'SEEDREAM', 'KLINGIMAGE4', 'WAN2.7PRO', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'HAPPYWANI2V', 'HAPPYHORSEI2V', 'MMAUDIO', 'LATENT_SYNC'],
     actions: ['image', 'video', 'audio', 'lip_sync', 'sound_effect'],
   },
   runway: {

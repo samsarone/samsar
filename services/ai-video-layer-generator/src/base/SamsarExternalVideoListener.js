@@ -202,6 +202,7 @@ export function isSamsarExternalVideoRequest(payload = {}) {
 }
 
 export function shouldUseSamsarExternalVideoProvider(payload = {}) {
+  if (payload.model === 'HAPPYWANI2V') return false;
   if (!shouldEnableExternalProviders()) {
     return false;
   }

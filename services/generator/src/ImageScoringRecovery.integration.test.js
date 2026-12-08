@@ -137,7 +137,7 @@ function fixture({ scores = [34, 48], stopped = {}, counters = {} } = {}) {
     'getImageGenerationFailureMessage', 'hasReachedScoreOnlyFilterRelaxation', 'getImageFilterScoreCutoff',
     'getScoreThresholdCutoff', 'isBranchedVideoSession', 'getTerminalFilterFailurePolicy',
     'getBestFilterPass', 'normalizeOptionalScore', 'buildActiveImageCandidate', 'processBestFilterPassIfAvailable',
-    'processRefilterFailure', 'processImageGenerationSuccess', 'getImageItemPlacementFields',
+    'buildScoringRetry', 'processRefilterFailure', 'processImageGenerationSuccess', 'getImageItemPlacementFields',
     'buildFailureHistoryEntry', 'recordImageGenerationFailure', 'markImageGenerationRequestFailed',
     'isPrunableExpressImageLayer', 'getImageLayerVisualState', 'hasCompletedLayerVisual',
     'isExpressImageFailureSessionStopped', 'findImageFailureVideoSession', 'getExpressImageFailureUpdate',

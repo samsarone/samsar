@@ -703,3 +703,12 @@ test('Kling Image 4 is available through fal and Samsar without legacy GMI route
   assert.equal(available.models.includes('KLINGIMAGE4'), false);
   assert.equal(getDockerModelDisplayName('KLINGIMAGE4'), 'Kling Image 4');
 });
+
+test('HappyWan is available through Alibaba or Fal with no GMI substitution', () => {
+  for (const provider of [DOCKER_PROVIDER.ALIBABA_CLOUD, DOCKER_PROVIDER.FAL]) {
+    assert.equal(resolveDockerModelProvider('HAPPYWANI2V', [provider]), provider);
+  }
+  for (const provider of [DOCKER_PROVIDER.GMI_CLOUD, DOCKER_PROVIDER.SAMSAR]) {
+    assert.equal(resolveDockerModelProvider('HAPPYWANI2V', [provider]), '');
+  }
+});

@@ -14,7 +14,8 @@ import { CUSTOM_AUDIO_ADAPTER_TYPES, listenToPendingCustomAudioRequest, submitCu
 import { SPEAKERS as ELEVENLABS_SPEAKERS } from './ElevenLabsSpeakers.js';
 import { resolveGoogleTTSLanguageCode, synthesizeGoogleSpeech } from './GoogleTTS.js';
 import { uploadAudioAssetToCDN } from '../AWS.js';
-import { isDockerRuntime } from '../util/environmentUtils.js';
+import { getDeploymentEdition, isDockerRuntime } from '../util/environmentUtils.js';
+import { renderNativeSpeech } from './ElevenLabs.js';
 import {
   AUDIO_FFPROBE_THREAD_OPTIONS,
   applySingleThreadAudioFfmpeg,
@@ -307,6 +308,10 @@ async function generateElevenLabsSpeechFile({ text, speaker, outputPath, payload
   )) || (normalizedSpeaker ? null : resolveElevenLabsSpeaker(payload, speaker));
   if (!speakerData) {
     throw new Error(`Unknown ElevenLabs speaker: ${normalizedSpeaker || 'empty'}.`);
+  }
+  if (getDeploymentEdition() === 'production') {
+    await fs.promises.writeFile(outputPath, await renderNativeSpeech(speakerData.voiceId, text));
+    return outputPath;
   }
 
   const response = await fal.queue.submit(falLink, {

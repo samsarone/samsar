@@ -168,7 +168,7 @@ export const VIDEO_GENERATION_MODEL_TYPES = [
   {
     name: 'RunwayML Gen 4.5',
     key: 'RUNWAYML',
-    isExpressModel: true,
+    isExpressModel: false,
     isBranchedVideoModel: false,
     isTransitionModel: false,
     isImageToVideoModel: true,
@@ -223,9 +223,20 @@ export const VIDEO_GENERATION_MODEL_TYPES = [
     ]
   },
   {
+    name: 'HappyWan I2V',
+    key: 'HAPPYWANI2V',
+    isExpressModel: true,
+    isBranchedVideoModel: true,
+    isImageToVideoModel: true,
+    isTextToVideoModel: false,
+    supportedAspectRatios: [
+      '16:9', '9:16', '1:1',
+    ]
+  },
+  {
     name: 'Happy Horse 1.1 I2V',
     key: 'HAPPYHORSEI2V',
-    isExpressModel: true,
+    isExpressModel: false,
     isBranchedVideoModel: false,
     isImageToVideoModel: true,
     isTextToVideoModel: false,
@@ -268,7 +279,7 @@ export const VIDEO_GENERATION_MODEL_TYPES = [
     key: 'SEEDANCEI2V',
     isImageToVideoModel: true,
     isTextToVideoModel: false,
-    isExpressModel: true,
+    isExpressModel: false,
     isBranchedVideoModel: false,
     supportedAspectRatios: [
       '16:9', '9:16',
@@ -367,8 +378,8 @@ export const VIDEO_GENERATION_MODEL_TYPES = [
     name: 'Nvidia Cosmos 3',
     key: 'COSMOS3SUPERI2V',
     isImageToVideoModel: true,
-    isExpressModel: true,
-    isBranchedVideoModel: true,
+    isExpressModel: false,
+    isBranchedVideoModel: false,
     isTextToVideoModel: false,
     supportedAspectRatios: [
       '16:9',

@@ -59,6 +59,21 @@ function configurePreferences(t, {
 
 test.afterEach(resetEnv);
 
+test('assistant forwards a caller-supplied JSON schema to the configured inference transport', async t => {
+  ENV_KEYS.forEach(key => delete process.env[key]);
+  configurePreferences(t, { providers: ['openai'] });
+  const schema = { type: 'object', properties: { concept: { type: 'string' } }, required: ['concept'], additionalProperties: false };
+  const format = { type: 'json_schema', json_schema: { name: 'example', strict: true, schema } };
+  const post = t.mock.method(OpenAI.prototype, 'post', async (path, options) => {
+    assert.equal(path, '/responses');
+    assert.deepEqual(options.body.text.format, { type: 'json_schema', ...format.json_schema });
+    return { id: 'structured-response', model: 'gpt-6.2-astra', output_text: '{"concept":"fixture"}' };
+  });
+  const message = await sendAssistantMessageRequest([{ role: 'user', content: 'Fixture' }], 'gpt-6.2-astra', undefined, {}, format);
+  assert.equal(post.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(message.content), { concept: 'fixture' });
+});
+
 test('assistant entry point advances from reordered OpenRouter to native OpenAI', async (t) => {
   ENV_KEYS.forEach((key) => delete process.env[key]);
   configurePreferences(t);

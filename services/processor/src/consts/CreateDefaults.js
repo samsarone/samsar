@@ -1,5 +1,6 @@
+import { normalizeSupportedLanguage } from './SupportedLanguages.js';
 import { IMAGE_MODEL_PRICES, VIDEO_MODEL_PRICES } from './ModelPrices.js';
-import { TEXT_TO_VIDEO_IMAGE_MODEL_KEYS, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS } from './ExpressVideoModelOptions.js';
+import { currentExpressVideoPreference, TEXT_TO_VIDEO_IMAGE_MODEL_KEYS, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS } from './ExpressVideoModelOptions.js';
 import { getExpressVideoPricingDistributionPerSecond } from './pricing/ExpressVideoPricingDistribution.js';
 import { filterModelsForDeploymentAvailability } from '../models/api/DeploymentModelConfig.js';
 import { isStandaloneEdition } from '../utils/EnvironmentUtils.js';
@@ -13,11 +14,12 @@ export const CREATE_ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1']);
 export const SYSTEM_CREATE_DEFAULTS = Object.freeze({
   inferenceModel: DEFAULT_USER_INFERENCE_MODEL,
   imageModel: 'GPTIMAGE2.5',
-  videoModel: 'HAPPYHORSEI2V',
+  videoModel: 'HAPPYWANI2V',
   inferenceEffort: 'high',
   duration: 60,
   aspectRatio: '16:9',
   enableSubtitles: false,
+  subtitleLanguage: '',
 });
 
 function expressOptions(prices, keys) {
@@ -61,10 +63,11 @@ export function resolveCreateDefaults(user = {}) {
   return {
     inferenceModel: getReasoningModelBase(inferenceModel),
     imageModel: normalizeStoredGPTImageModelKey(text(saved.imageModel) || text(user?.agentImageModel)) || getDefaultCreateMediaModel('imageModel'),
-    videoModel: normalizeKlingModelKey(text(saved.videoModel) || text(user?.agentVideoModel)) || getDefaultCreateMediaModel('videoModel'),
+    videoModel: currentExpressVideoPreference(normalizeKlingModelKey(text(saved.videoModel) || text(user?.agentVideoModel))) || getDefaultCreateMediaModel('videoModel'),
     inferenceEffort: resolveInferenceEffort(inferenceModel, saved.inferenceEffort || legacyEffort),
     duration: CREATE_DURATIONS.includes(saved.duration) ? saved.duration : SYSTEM_CREATE_DEFAULTS.duration,
     aspectRatio: CREATE_ASPECT_RATIOS.includes(saved.aspectRatio) ? saved.aspectRatio : SYSTEM_CREATE_DEFAULTS.aspectRatio,
+    subtitleLanguage: normalizeSupportedLanguage(saved.subtitleLanguage) || '',
     enableSubtitles: typeof saved.enableSubtitles === 'boolean' ? saved.enableSubtitles : SYSTEM_CREATE_DEFAULTS.enableSubtitles,
   };
 }

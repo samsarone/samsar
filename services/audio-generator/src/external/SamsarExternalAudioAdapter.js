@@ -293,6 +293,10 @@ export async function retryOrFailAudioGeneration(payload, errorMessage) {
   if ((payload.apiRequestId || payload.generationId) && /download|network|timed?\s*out|tunnel|unreachable|connection|ECONN|HTTP\s*5\d\d/i.test(String(errorMessage || ''))) {
     return recoverAudioProviderNetworkError(payload, new Error(errorMessage), { definitive: true, markFailed: markAudioGenerationAsFailed });
   }
+  if (payload.pipelineType === 'T2MV') {
+    await markAudioGenerationAsFailed(payload._id, errorMessage || 'External music generation failed.');
+    return;
+  }
   const currentRetries = Number.isFinite(Number(payload?.numRetries))
     ? Number(payload.numRetries)
     : 0;
@@ -606,10 +610,12 @@ export async function dispatchAndProcessSamsarExternalMusicRequest(payload) {
         rowLocked: false,
       });
 
-      await VideoSession.findOneAndUpdate(
-        { _id: payload.sessionId, 'audioLayers._id': payload.audioLayerId },
-        { $set: { 'audioLayers.$.generationStatus': 'PENDING' } }
-      );
+      if (payload.pipelineType !== 'T2MV') {
+        await VideoSession.findOneAndUpdate(
+          { _id: payload.sessionId, 'audioLayers._id': payload.audioLayerId },
+          { $set: { 'audioLayers.$.generationStatus': 'PENDING' } }
+        );
+      }
 
       await recordProviderUsageLog({
         payload,

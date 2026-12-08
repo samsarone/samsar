@@ -148,6 +148,7 @@ export async function createPublicationForSessionVideo(
     publicationModel = Publication,
     preparePublicationMedia = preparePublicPublicationMedia,
     resolveGenerationModels = resolvePublicationGenerationModelFields,
+    storePublicationDetailsOnSession = true,
     updatePublicationTags = updateTagCloudForPublication,
   } = {},
 ) {
@@ -488,7 +489,7 @@ export async function createPublicationForSessionVideo(
   // session still carries stale unpublished metadata.
   const publishedSession = await videoSessionModel.findByIdAndUpdate(
     id,
-    { $set: publishedSessionUpdate },
+    { $set: storePublicationDetailsOnSession ? publishedSessionUpdate : { ispublishedVideo: true } },
     { new: true, runValidators: true },
   );
   if (!publishedSession || publishedSession.ispublishedVideo !== true) {
@@ -511,6 +512,8 @@ export async function unpublishSessionVideo(
     connectToDatabase = getDBConnectionString,
     videoSessionModel = VideoSession,
     stageInteractiveUnpublish = stageInteractivePublicationUnpublish,
+    storePublicationDetailsOnSession = true,
+    deletePublicationMedia = deletePublicPublicationMediaForSession,
     finalizeInteractiveUnpublish = finalizeInteractivePublicationUnpublish,
     restoreInteractiveUnpublish = restoreInteractivePublicationUnpublish,
   } = {},
@@ -604,8 +607,13 @@ export async function unpublishSessionVideo(
     await publication.deleteOne();
   }
 
-  await deletePublicPublicationMediaForSession(sessionId);
+  const cleanup = await deletePublicationMedia(sessionId);
 
+  if (!storePublicationDetailsOnSession) {
+    if (cleanup?.failed?.length) throw new Error('Public media cleanup is incomplete. Retry unpublishing.');
+    await videoSessionModel.updateOne({ _id: sessionId }, { $set: { ispublishedVideo: false } });
+    return { sessionId, ispublishedVideo: false };
+  }
   videoSessionData.ispublishedVideo = false;
   videoSessionData.publishedTitle = null;
   videoSessionData.publishedDescription = null;

@@ -469,6 +469,17 @@ function getExpressModels(modelPrices = [], allowedKeys = []) {
   return Array.from(modelMap.values());
 }
 
+export function getTextToVideoMediaModels(availability = readDeploymentAvailableModels()) {
+  return {
+    image_models: filterModelsForDeploymentAvailability(
+      getExpressModels(IMAGE_MODEL_PRICES, TEXT_TO_VIDEO_IMAGE_MODEL_KEYS), availability,
+    ),
+    video_models: filterModelsForDeploymentAvailability(
+      getExpressModels(VIDEO_MODEL_PRICES, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS), availability,
+    ),
+  };
+}
+
 function getPricedModels(modelPrices = [], allowedKeys = []) {
   const modelMap = new Map();
 
@@ -589,14 +600,7 @@ router.get('/supported_models', function (req, res) {
     ).map(({ availabilityModel, ...model }) => model);
     const textToVideoModels = {
       inference_models: inferenceModels,
-      image_models: filterModelsForDeploymentAvailability(
-        getExpressModels(IMAGE_MODEL_PRICES, TEXT_TO_VIDEO_IMAGE_MODEL_KEYS),
-        catalogAvailability,
-      ),
-      video_models: filterModelsForDeploymentAvailability(
-        getExpressModels(VIDEO_MODEL_PRICES, TEXT_TO_VIDEO_VIDEO_MODEL_KEYS),
-        catalogAvailability,
-      ),
+      ...getTextToVideoMediaModels(catalogAvailability),
     };
     const imageListToVideoModels = {
       image_models: filterModelsForDeploymentAvailability(

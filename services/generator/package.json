@@ -23,7 +23,7 @@
     "sharp": "^0.35.4",
     "undici": "7.29.0",
     "zod": "^3.25.76",
-    "@samsar/db": "file:vendor/samsar-db-1.0.0.tgz"
+    "@samsar/db": "file:vendor/samsar-db-1.0.4.tgz"
   },
   "overrides": {
     "@smithy/config-resolver": "^4.7.2",

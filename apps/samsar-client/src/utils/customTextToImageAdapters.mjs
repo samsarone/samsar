@@ -113,7 +113,7 @@ export function normalizeCustomTextToImageAdapters(customAdapters) {
         status_url: normalizeString(endpoint.status_url ?? endpoint.statusUrl) || inferredUrls.statusUrl,
         result_url: normalizeString(endpoint.result_url ?? endpoint.resultUrl) || inferredUrls.resultUrl,
         header_key: normalizeString(endpoint.header_key ?? endpoint.headerKey) || "Authorization",
-        header_value: normalizeString(endpoint.header_value ?? endpoint.headerValue),
+        header_value: "",
         has_header_value:
           endpoint.has_header_value === true || endpoint.hasHeaderValue === true,
       });

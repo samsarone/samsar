@@ -168,13 +168,12 @@ export default function ImagePanelContent() {
             <div className={`col-span-full text-center text-sm ${secondaryTextColor}`}>{uiText("Loading images…")}</div>
           )}
           {!isLoading && images.length === 0 && (
-            <div data-help-target="account-image-empty" className={`col-span-full text-center text-sm ${secondaryTextColor}`}>{uiText("No images found yet.")}</div>
+            <div className={`col-span-full text-center text-sm ${secondaryTextColor}`}>{uiText("No images found yet.")}</div>
           )}
-          {images.map((image, index) => {
+          {images.map((image) => {
             const imageUrl = resolveImageAssetUrl(image);
             return (
               <div
-                data-help-target={index === 0 ? "account-image" : undefined}
                 key={image._id}
                 className={`cursor-pointer rounded-lg overflow-hidden border ${borderColor} ${cardBgColor} shadow-sm transition hover:-translate-y-0.5 hover:shadow-md`}
                 onClick={() => handleImageClick(image)}

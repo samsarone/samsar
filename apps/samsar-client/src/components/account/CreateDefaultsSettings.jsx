@@ -1,3 +1,4 @@
+import { createModelFields } from '../landing/createModelFields.js';
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useUser } from '../../contexts/UserContext.jsx';
@@ -7,13 +8,11 @@ import { useDeploymentModelAvailability } from '../../hooks/useDeploymentModelAv
 import { getHeaders } from '../../utils/web.jsx';
 import { translateText as uiText } from '../../utils/localization.js';
 import { CREATE_ASPECT_RATIOS, CREATE_DURATION_OPTIONS, resolveCreateDefaults } from '../../utils/generationDefaults.mjs';
-import { parseReasoningModelChoice, supportsInferenceEffort } from '../../utils/inferenceModelChoices.mjs';
-import { isImageModelAllowedForDeploymentScope } from '../../utils/imageModelAvailability.mjs';
-import { canListVideoModel } from '../../utils/videoModelAvailability.mjs';
+import { supportsInferenceEffort } from '../../utils/inferenceModelChoices.mjs';
 import { IMAGE_GENERAITON_MODEL_TYPES, VIDEO_GENERATION_MODEL_TYPES } from '../../constants/Types.ts';
-import { IMAGE_MODEL_PRICES, VIDEO_MODEL_PRICES } from '../../constants/ModelPrices.jsx';
 import GeminiModelSelect from '../common/GeminiModelSelect.jsx';
 import ModelAdapterSelect from '../common/ModelAdapterSelect.jsx';
+import CreateSubtitleSettings from './CreateSubtitleSettings.jsx';
 import CommonButton from '../common/CommonButton.tsx';
 import SecondaryButton from '../common/SecondaryButton.tsx';
 
@@ -66,25 +65,7 @@ export default function CreateDefaultsSettings() {
     return () => { active = false; controller.abort(); };
   }, [user?._id, loadAttempt]);
 
-  const textOptions = [...new Map((inference.inferenceModelOptions || []).filter((option) =>
-    !option.value.endsWith('-xhigh')).map((option) => {
-    const model = parseReasoningModelChoice(option.value)?.model || option.value;
-    return [model, { ...option, value: model }];
-  })).values()];
-  const imageOptions = IMAGE_GENERAITON_MODEL_TYPES.filter((model) => model.isExpressModel &&
-    IMAGE_MODEL_PRICES.some((entry) => entry.key === model.key && (entry.providerBilled || entry.prices?.length)) &&
-    isImageModelAllowedForDeploymentScope(model, standalone) &&
-    (!standalone || deployment.textToVideoImageModelValues?.includes(model.key)))
-    .map((model) => ({ value: model.key, label: model.name }));
-  const videoOptions = VIDEO_GENERATION_MODEL_TYPES.filter((model) => model.isExpressModel &&
-    canListVideoModel({ model, pricingEntry: VIDEO_MODEL_PRICES.find((entry) => entry.key === model.key), isStandaloneDeployment: standalone }) &&
-    (!standalone || deployment.textToVideoVideoModelValues?.includes(model.key)))
-    .map((model) => ({ value: model.key, label: model.name }));
-  const modelFields = [
-    { key: 'inferenceModel', label: uiText('Text model'), options: textOptions },
-    { key: 'imageModel', label: uiText('Image model'), options: imageOptions },
-    { key: 'videoModel', label: uiText('Video model'), options: videoOptions },
-  ];
+  const modelFields = createModelFields(inference, deployment);
   const unavailable = !modelsLoading && modelFields.some((field) =>
     !field.options.some((option) => option.value === defaults[field.key]));
   const selectedImage = IMAGE_GENERAITON_MODEL_TYPES.find((model) => model.key === defaults.imageModel);
@@ -178,10 +159,8 @@ export default function CreateDefaultsSettings() {
             </select>
           </div>}
         </div>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm">
-          <input type="checkbox" checked={defaults.enableSubtitles} onChange={(event) => change('enableSubtitles', event.target.checked)} className="size-4 accent-accent" />
-          <span>{uiText('Enable subtitles')}</span>
-        </label>
+        <CreateSubtitleSettings defaults={defaults} onChange={change}
+          available={!standalone || deployment.hasSubtitleGenerationCredentials === true} />
       </fieldset>
       {unavailable && !loading && <p className="text-sm text-danger" role="alert">{uiText('One or more saved models are unavailable. Choose supported models before saving.')}</p>}
       {invalidRatio && <p className="text-sm text-danger" role="alert">{uiText('Choose an aspect ratio supported by both the image and video model.')}</p>}

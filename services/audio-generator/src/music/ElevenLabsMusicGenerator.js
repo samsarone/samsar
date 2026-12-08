@@ -8,7 +8,7 @@ import {
   buildElevenLabsMusicInput,
   ELEVENLABS_MUSIC_DEFAULT_OUTPUT_FORMAT,
 } from "./ElevenLabsMusicPayload.js";
-import { isStandaloneEdition } from '../util/environmentUtils.js';
+import { getDeploymentEdition, isStandaloneEdition } from '../util/environmentUtils.js';
 import { createSubmissionOutcomeUnknownError, rethrowAudioInfrastructureError } from '../utils/ProviderSubmissionSafety.js';
 import { submitFalAudioRequest } from '../utils/FalAudioSubmission.js';
 
@@ -99,6 +99,10 @@ function buildNativeElevenLabsMusicRequest(payload) {
 }
 
 async function retryOrDeleteFailedUpdate(payload, errorMessage) {
+  if (payload.pipelineType === 'T2MV') {
+    await markAudioGenerationAsFailed(payload._id, errorMessage || 'ElevenLabs Music generation failed.');
+    return;
+  }
   const currentRetries = Number.isFinite(Number(payload?.numRetries))
     ? Number(payload.numRetries)
     : 0;
@@ -224,9 +228,19 @@ export async function dispatchAndProcessElevenLabsMusicRequest(payload) {
   const { status } = payload;
 
   if (status === 'INIT') {
-    if (shouldUseNativeElevenLabsMusic(payload)) {
+    const productionNative = getDeploymentEdition() === 'production';
+    if (productionNative || shouldUseNativeElevenLabsMusic(payload)) {
       try {
-        const audioBuffer = await requestGenerateNativeElevenLabsMusic(payload);
+        let audioBuffer;
+        if (productionNative && payload.pipelineType === 'T2MV') {
+          const { generateNative } = await import('../enterprise/ElevenLabsDetailedMusic.mjs');
+          const { bytes, words, sections } = await generateNative(payload);
+          audioBuffer = bytes;
+          await AudioGeneration.updateOne({ _id: payload._id, pipelineType: 'T2MV' },
+            { $set: { 'generationMeta.nativeMusic': { words: words ?? [], sections: sections ?? [] } } });
+        } else {
+          audioBuffer = await requestGenerateNativeElevenLabsMusic(payload);
+        }
         await finalizeAudioBufferGeneration({
           sessionId: payload.sessionId,
           audioLayerId: payload.audioLayerId,
@@ -234,8 +248,9 @@ export async function dispatchAndProcessElevenLabsMusicRequest(payload) {
           audioBuffer,
         });
       } catch (error) {
-        console.error('Failed to process native ElevenLabs Music request:', error);
-        throw createSubmissionOutcomeUnknownError(error, 'Native ElevenLabs Music request');
+        const status = error.response?.status ?? error.status;
+        const failure = Object.assign(new Error(status ? 'Native ElevenLabs Music HTTP ' + status : 'Native ElevenLabs Music request failed.'), { status });
+        throw createSubmissionOutcomeUnknownError(failure, 'Native ElevenLabs Music request');
       }
       return;
     }

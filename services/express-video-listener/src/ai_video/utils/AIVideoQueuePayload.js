@@ -1,8 +1,9 @@
 import { buildAiVideoRetryQueueFields } from './AIVideoPromptContext.js';
-import { isStandaloneEdition } from '../../utils/EnvironmentUtils.js';
+import { getDeploymentEdition, isStandaloneEdition } from '../../utils/EnvironmentUtils.js';
 import { getSourceSceneMetadata } from './SourceSceneMetadata.js';
 
 export function getInitialVideoAdapter(model, env = process.env) {
+  if (model === 'HAPPYWANI2V' && getDeploymentEdition(env) === 'production') return 'alibabaCloud';
   // Flash has its own fal contract. Never send it through the older Seedance
   // GMICloud mappings used by historical 2.0 and 2.5 requests.
   if (model === 'SEEDANCE2.5FLASHI2V' && !isStandaloneEdition(env)) return 'fal';

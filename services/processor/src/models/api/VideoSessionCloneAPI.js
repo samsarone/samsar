@@ -1,3 +1,4 @@
+import { cloneVideoSessionData } from './cloneVideoSessionData.js';
 import { clearInheritedProviderNetworkFailure } from '../../utils/ProviderNetworkState.js';
 import { admitPostProcessing } from './PostProcessingBilling.js';
 import { stripInheritedBilling } from '../../billing/PostProcessingBilling.js';
@@ -695,7 +696,6 @@ function prepareClonedSessionForVideoRender({ clonedSession, webhookUrl }) {
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   clonedSession.soundEffectGenerationPending = false;
@@ -817,7 +817,6 @@ function prepareClonedSessionForNarratorAvatarRegeneration({
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = clonedSession.enableSubtitles !== false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   clonedSession.soundEffectGenerationPending = false;
@@ -918,8 +917,6 @@ function prepareCopiedSessionForStudio({ clonedSession, userId }) {
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
-  clonedSession.sessionMessageGenerationError = null;
   clonedSession.expressGenerationPending = false;
   clonedSession.expressGenerationFailed = false;
   clonedSession.expressGenerationCancelled = false;
@@ -1024,12 +1021,8 @@ export async function cloneVideoSessionAndQueueRender(userId, payload = {}, {
     newSessionId,
   });
 
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   const rewriteSummary = rewriteSessionAssetReferences(clonedSession, oldSessionId, newSessionId);
@@ -1148,12 +1141,8 @@ export async function cloneVideoSessionAndRegenerateNarratorAvatar(userId, paylo
     newSessionId,
   });
 
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   const rewriteSummary = rewriteSessionAssetReferences(clonedSession, oldSessionId, newSessionId);
@@ -1292,12 +1281,8 @@ export async function copyVideoSession(userId, payload = {}, {
     newSessionId,
   });
 
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   const rewriteSummary = rewriteSessionAssetReferences(clonedSession, oldSessionId, newSessionId);

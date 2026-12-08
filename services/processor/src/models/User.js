@@ -17,7 +17,7 @@ import GeneratedImage from '../schema/generations/GeneratedImage.js';
 import GeneratedMusic from '../schema/generations/GeneratedMusic.js';
 import GeneratedAIVideo from '../schema/generations/GeneratedAIVideo.js';
 
-import { generateAPIKey } from '../utils/ApiKeyUtils.js';
+import { generateAPIKey, hashAPIKey, maskedAPIKey, migrateLegacyAPIKeys, storedAPIKey } from '../utils/ApiKeyUtils.js';
 import { getCustomAdapterSecret } from '../utils/RuntimeSecrets.js';
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
@@ -206,29 +206,21 @@ function sanitizeCustomAdaptersForClient(customAdapters) {
   const source = typeof customAdapters.toObject === 'function'
     ? customAdapters.toObject()
     : JSON.parse(JSON.stringify(customAdapters));
-  const sanitized = { ...source };
-
-  if (hasCustomAdapterSecret(sanitized.api_key)) {
-    sanitized.has_api_key = true;
-  }
-  delete sanitized.api_key;
-
-  if (Array.isArray(sanitized.custom_endpoints)) {
-    sanitized.custom_endpoints = sanitized.custom_endpoints.map((endpoint) => {
-      if (!endpoint || typeof endpoint !== 'object') {
-        return endpoint;
-      }
-      const nextEndpoint = { ...endpoint };
-      if (hasCustomAdapterSecret(nextEndpoint.api_key)) {
-        nextEndpoint.has_api_key = true;
-      }
-      if (hasCustomAdapterSecret(nextEndpoint.header_value)) {
-        nextEndpoint.has_header_value = true;
-      }
-      delete nextEndpoint.api_key;
-      delete nextEndpoint.header_value;
-      return nextEndpoint;
-    });
+  const stripSecrets = (entry) => {
+    const safe = { ...entry };
+    for (const [field, alias, flag] of [
+      ['api_key', 'apiKey', 'has_api_key'], ['header_value', 'headerValue', 'has_header_value'],
+    ]) {
+      if (hasCustomAdapterSecret(safe[field]) || hasCustomAdapterSecret(safe[alias])) safe[flag] = true;
+      delete safe[field];
+      delete safe[alias];
+    }
+    return safe;
+  };
+  const sanitized = stripSecrets(source);
+  // Both spellings exist on historical custom adapter configurations.
+  for (const field of ['custom_endpoints', 'customEndpoints']) {
+    if (Array.isArray(sanitized[field])) sanitized[field] = sanitized[field].map(stripSecrets);
   }
 
   return sanitized;
@@ -1588,8 +1580,12 @@ function formatAPIKeyForClient(apiKey, usageSummary = {}) {
     : null;
 
   return {
-    ...keyObject,
     _id: keyId,
+    maskedKey: /^(?:sk_live_)?••••••••(?:.{4})?$/u.test(keyObject.maskedKey)
+      ? keyObject.maskedKey : maskedAPIKey(keyObject.apiKey || ''),
+    createdAt: keyObject.createdAt,
+    updatedAt: keyObject.updatedAt,
+    expiresAt: keyObject.expiresAt ?? null,
     ...normalizedLimit,
     usage: {
       totalCreditsUsed,
@@ -1603,22 +1599,18 @@ function formatAPIKeyForClient(apiKey, usageSummary = {}) {
 export async function getAPIKeyAuthContextFromAPIKey(API_KEY) {
   await getDBConnectionString();
 
-  if (API_KEY === null || API_KEY === undefined || API_KEY === '') {
-    return null;
-  }
+  if (typeof API_KEY !== 'string' || !API_KEY) return null;
 
-  // API keys are opaque credentials. Do not require the current prefix here so
-  // legacy 40-character keys continue to authenticate after format changes.
-  const userData = await User.findOne(
-    { 'userApiKeys.apiKey': API_KEY },
-    '_id userApiKeys'
-  );
-
+  const digest = hashAPIKey(API_KEY);
+  const findByDigest = () => User.findOne({ 'userApiKeys.apiKeyHash': digest }, '_id userApiKeys').lean();
+  let userData = await findByDigest();
   if (!userData) {
-    return null;
+    const legacy = await User.findOne({ 'userApiKeys.apiKey': API_KEY }, '_id userApiKeys').lean();
+    if (!legacy) return null;
+    await migrateLegacyAPIKeys(User, legacy);
+    userData = await findByDigest();
   }
-
-  const matchingApiKey = userData.userApiKeys?.find((item) => item.apiKey === API_KEY);
+  const matchingApiKey = userData?.userApiKeys?.find(item => item.apiKeyHash === digest);
   if (!matchingApiKey) {
     return null;
   }
@@ -1654,12 +1646,14 @@ export async function getUserIdFromAPIKey(API_KEY) {
 
 export async function getAPIKeysForUser(userId) {
   await getDBConnectionString();
-  const userData = await User.findOne({ _id: userId }, 'userApiKeys');
+  const readKeys = () => User.findOne({ _id: userId }, 'userApiKeys').lean();
+  let userData = await readKeys();
   if (!userData) {
     return [];
   }
 
-  const apiKeys = userData.userApiKeys || [];
+  if (await migrateLegacyAPIKeys(User, userData)) userData = await readKeys();
+  const apiKeys = userData?.userApiKeys || [];
   const usageByKey = await getAPIKeyUsageSummaries(userId, apiKeys);
 
   return apiKeys.map((apiKey) => {
@@ -1672,13 +1666,6 @@ export async function getAPIKeysForUser(userId) {
 
 export async function createAPIKeyForUser(userId, expiresAt = null, usageLimitPayload = {}) {
   await getDBConnectionString();
-  const userData = await User.findOne({ _id: userId });
-  if (!userData) {
-    const error = new Error('User not found.');
-    error.status = 404;
-    throw error;
-  }
-
   const normalizedExpiryInput = typeof expiresAt === 'string'
     ? expiresAt.trim().toLowerCase()
     : expiresAt;
@@ -1687,7 +1674,7 @@ export async function createAPIKeyForUser(userId, expiresAt = null, usageLimitPa
   if (normalizedExpiryInput && normalizedExpiryInput !== 'never') {
     const parsedExpiryDate = dayjs(expiresAt);
     if (!parsedExpiryDate.isValid()) {
-      throw new Error('Invalid API key expiry date.');
+      throw Object.assign(new Error('Invalid API key expiry date.'), { status: 400 });
     }
     resolvedExpiryDate = parsedExpiryDate.toDate();
   }
@@ -1695,44 +1682,30 @@ export async function createAPIKeyForUser(userId, expiresAt = null, usageLimitPa
   const newAPIKeyString = generateAPIKey();
   const normalizedUsageLimit = normalizeAPIKeyUsageLimitInput(usageLimitPayload);
   const newAPIKey = {
-    apiKey: newAPIKeyString,
+    _id: new mongoose.Types.ObjectId(),
+    ...storedAPIKey(newAPIKeyString),
     expiresAt: resolvedExpiryDate,
-    userId: userId,
-    usageLimit: normalizedUsageLimit.usageLimit,
-    usageLimitPeriod: normalizedUsageLimit.usageLimitPeriod,
+    userId,
+    ...normalizedUsageLimit,
+    createdAt: new Date(),
   };
+  newAPIKey.updatedAt = newAPIKey.createdAt;
+  const saved = await User.updateOne({ _id: userId }, { $push: { userApiKeys: newAPIKey } });
+  if (!saved.matchedCount) throw Object.assign(new Error('User not found.'), { status: 404 });
 
-  userData.userApiKeys.push(newAPIKey);
-  await userData.save();
-
-  // Return the newly created API key subdocument
-  const createdKey = userData.userApiKeys[userData.userApiKeys.length - 1];
-
-  return formatAPIKeyForClient(createdKey);
+  return { apiKey: formatAPIKeyForClient(newAPIKey), secret: newAPIKeyString };
 }
 
 export async function updateUserAPIKeyLimit(userId, keyId, usageLimitPayload = {}) {
   await getDBConnectionString();
-  const userData = await User.findOne({ _id: userId, 'userApiKeys._id': keyId });
-  if (!userData) {
-    const error = new Error('API key not found.');
-    error.status = 404;
-    throw error;
-  }
+  const { usageLimit, usageLimitPeriod } = normalizeAPIKeyUsageLimitInput(usageLimitPayload);
+  const userData = await User.findOneAndUpdate({ _id: userId, 'userApiKeys._id': keyId }, {
+    $set: { 'userApiKeys.$.usageLimit': usageLimit, 'userApiKeys.$.usageLimitPeriod': usageLimitPeriod },
+  }, { new: true, projection: 'userApiKeys', runValidators: true }).lean();
+  const apiKey = userData?.userApiKeys.find(key => key._id?.equals(keyId));
+  if (!apiKey) throw Object.assign(new Error('API key not found.'), { status: 404 });
 
-  const apiKey = userData.userApiKeys.id(keyId);
-  if (!apiKey) {
-    const error = new Error('API key not found.');
-    error.status = 404;
-    throw error;
-  }
-
-  const normalizedUsageLimit = normalizeAPIKeyUsageLimitInput(usageLimitPayload);
-  apiKey.usageLimit = normalizedUsageLimit.usageLimit;
-  apiKey.usageLimitPeriod = normalizedUsageLimit.usageLimitPeriod;
-
-  await userData.save();
-
+  if (apiKey.apiKey) await migrateLegacyAPIKeys(User, { _id: userData._id, userApiKeys: [apiKey] });
   const usageByKey = await getAPIKeyUsageSummaries(userId, [apiKey]);
   return formatAPIKeyForClient(apiKey, usageByKey.get(apiKey._id?.toString?.()));
 }
@@ -1740,21 +1713,14 @@ export async function updateUserAPIKeyLimit(userId, keyId, usageLimitPayload = {
 
 export async function deleteUserAPIKey(userId, keyId) {
   await getDBConnectionString();
-  const userData = await User.findOne({ _id: userId });
-
-  // Remove the API key with matching _id
-  userData.userApiKeys.pull({ _id: keyId });
-
-  await userData.save();
+  await User.updateOne({ _id: userId }, { $pull: { userApiKeys: { _id: keyId } } });
 }
 
 // src/controllers/UserController.js
 
 export async function deleteAllAPIKeysForUser(userId) {
   await getDBConnectionString();
-  const userData = await User.findOne({ _id: userId });
-  userData.userApiKeys = [];  // Clear the array
-  await userData.save();
+  await User.updateOne({ _id: userId }, { $set: { userApiKeys: [] } });
 }
 
 export async function startFreeTrial(userId) {

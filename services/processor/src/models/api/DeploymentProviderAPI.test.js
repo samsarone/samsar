@@ -84,6 +84,7 @@ test('Alibaba Cloud credentials expose Qwen inference, Qwen Image, Wan2.7 Pro, a
   assert.deepEqual(available.providers, ['alibabaCloud']);
   assert.deepEqual(available.models, [
     'HAPPYHORSEI2V',
+    'HAPPYWANI2V',
     'QWEN3.8',
     'QWENIMAGE3PRO',
     'WAN2.7PRO',

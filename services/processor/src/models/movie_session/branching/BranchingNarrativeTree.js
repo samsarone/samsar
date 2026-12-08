@@ -464,7 +464,7 @@ function validateNodeResourceSynchronously({
 }
 
 export function validateBranchingNarrativeTree(movieResourceList, {
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   framesPerSecond = undefined,
   requestedDuration = null,
   maxLevels = null,
@@ -690,7 +690,7 @@ export async function generateBranchingNarrativeTree({
   numLevels,
   maxLevels = MAX_BRANCHING_LEVELS,
   inferenceModel,
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   requestedDuration = null,
   externalRequestContext = null,
   requestKeyPrefix = 'narrative:create_branching',

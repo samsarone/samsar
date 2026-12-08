@@ -42,7 +42,7 @@ export async function fundHostedAgentRequest(userId, payload) {
     return result;
   }
   const { estimateExpressVideoCreditsForPreflight } = await import('./ExpressVideoStageBilling.js');
-  const model = payload.videoGenerationModel || payload.video_model || session.expressGenerativeVideoModel || 'RUNWAYML';
+  const model = payload.videoGenerationModel || payload.video_model || session.expressGenerativeVideoModel || 'HAPPYWANI2V';
   const duration = Math.min(240, Math.max(10, Number(payload.duration) || 10)) +
     (payload.generateOutroImage || payload.outroImageUrl ? 8 : 0);
   const estimate = estimateExpressVideoCreditsForPreflight({ durationSeconds: duration, videoModel: model,

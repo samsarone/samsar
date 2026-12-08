@@ -47,16 +47,13 @@ export const MODEL_ADAPTER_STAGE_DEFINITIONS = Object.freeze([
     key: MODEL_ADAPTER_STAGE.IMAGE_TO_VIDEO,
     label: 'Image to video',
     modelKeys: Object.freeze([
-      'RUNWAYML',
       'VEO3.1I2V',
       'VEO3.1I2VFAST',
-      'COSMOS3SUPERI2V',
-      'SEEDANCEI2V',
       'SEEDANCE2.0I2V',
       'SEEDANCE2.5I2V',
       'SEEDANCE2.5FLASHI2V',
       'KLINGIMGTOVID4',
-      'HAPPYHORSEI2V',
+      'HAPPYWANI2V',
     ]),
   }),
 ]);
@@ -86,7 +83,7 @@ const MODEL_LABELS = Object.freeze({
   'SEEDANCE2.5I2V': 'Seedance 2.5 Image to Video',
   'SEEDANCE2.5FLASHI2V': 'Seedance 2.5 Flash Image to Video',
   KLINGIMGTOVID4: 'Kling 4 Image to Video',
-  HAPPYHORSEI2V: 'Happy Horse Image to Video',
+  HAPPYWANI2V: 'HappyWan Image to Video',
 });
 
 const PROVIDER_LABELS = Object.freeze({

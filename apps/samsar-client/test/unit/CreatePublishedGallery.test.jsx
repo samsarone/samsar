@@ -74,7 +74,7 @@ it.each([
   ['a legacy shape label', { aspectRatio: 'horizontal' }, 16 / 9],
   ['an invalid ratio', { aspectRatio: '-9:-16', width: 0, height: 1080 }, 16 / 9],
 ])('uses %s to size both the mosaic tile and player', async (_name, metadata, expected) => {
-  fetch.mockImplementation(() => respond([publication('shape', metadata)]));
+  fetch.mockImplementation(() => respond([publication('shape', metadata), publication('second')]));
   render(<CreatePublishedGallery />);
   const card = await screen.findByRole('button', { name: 'Play Video shape' });
   expect(Number(card.style.aspectRatio)).toBeCloseTo(expected);
@@ -118,20 +118,20 @@ it('starts a fresh filtered feed and ignores a previous selection’s pending cu
   fetch.mockImplementationOnce(() => respond([publication('first')], { hasMore: true, nextCursor: 'older' }))
     .mockImplementationOnce(() => new Promise((resolve) => { finishCursor = resolve; }))
     .mockImplementationOnce(() => respond([publication('current')]));
-  const view = render(<CreatePublishedGallery inferenceModel="one" videoModel="first-model" language="ja" />);
+  const view = render(<CreatePublishedGallery videoModel="first-model" />);
   await screen.findByRole('button', { name: 'Play Video first' });
-  expect(screen.getByText('one · first-model · Japanese')).toBeVisible();
+  expect(screen.getByText('first-model')).toBeVisible();
   await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
   const [url, options] = fetch.mock.calls[1];
   expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
-    limit: '32', sort: 'recommended', cursor: 'older', inferenceModel: 'one', videoModel: 'first-model', language: 'ja',
+    limit: '32', sort: 'recommended', cursor: 'older', videoModel: 'first-model',
   });
-  view.rerender(<CreatePublishedGallery inferenceModel="two" videoModel="next-model" language="auto" />);
+  view.rerender(<CreatePublishedGallery videoModel="next-model" />);
   await screen.findByRole('button', { name: 'Play Video current' });
-  expect(screen.getByText('two · next-model')).toBeVisible();
+  expect(screen.getByText('next-model')).toBeVisible();
   expect(options.signal.aborted).toBe(true);
   expect(Object.fromEntries(new URL(fetch.mock.calls[2][0]).searchParams)).toEqual({
-    limit: '32', sort: 'recommended', inferenceModel: 'two', videoModel: 'next-model',
+    limit: '32', sort: 'recommended', videoModel: 'next-model',
   });
   await act(async () => finishCursor(await respond([publication('outdated')])));
   expect(screen.queryByRole('button', { name: 'Play Video first' })).toBeNull();
@@ -154,7 +154,7 @@ it('paginates only the selected video model across publication shapes, languages
   ], { hasMore: true, nextCursor: 'more' })).mockImplementationOnce(() => respond([
     publication('portrait', { videoModel: 'chosen', aspectRatio: '9:16', inferenceModel: 'other-text', imageModel: 'other-image', language: 'th' }),
   ]));
-  render(<CreatePublishedGallery videoModel="chosen" isCreatePage />);
+  render(<CreatePublishedGallery videoModel="chosen" />);
   const first = await screen.findByRole('button', { name: 'Play Video wide' });
   await act(async () => observers.at(-1).callback([{ isIntersecting: true }]));
   const portrait = await screen.findByRole('button', { name: 'Play Video portrait' });
@@ -169,7 +169,7 @@ it('paginates only the selected video model across publication shapes, languages
 
 it('never falls back to another model when the selected model has no videos', async () => {
   fetch.mockImplementation(() => respond([]));
-  const view = await act(async () => render(<CreatePublishedGallery videoModel="chosen" isCreatePage />));
+  const view = await act(async () => render(<CreatePublishedGallery videoModel="chosen" />));
   expect(view.container).toBeEmptyDOMElement();
   expect(fetch).toHaveBeenCalledOnce();
 });
@@ -241,7 +241,7 @@ it('opens the featured video’s details independently of playback and uses its 
     inferenceModel: 'legacy-text', imageModel: 'legacy-image', videoModel: 'legacy-video',
     generationModels: { inference: ['original-text'], image: ['first-image', 'second-image'], video: ['chosen'] },
   })]));
-  render(<CreatePublishedGallery videoModel="chosen" isCreatePage />);
+  render(<CreatePublishedGallery videoModel="chosen" />);
   const info = await screen.findByRole('button', { name: 'Generation details for Video one' });
   expect(screen.getByRole('button', { name: 'Play Video one' })).toHaveClass('create-publication-feature');
   fireEvent.click(info);
@@ -260,7 +260,7 @@ it('opens the featured video’s details independently of playback and uses its 
 
 it('distinguishes missing metadata from layout defaults and reads scalar model fields on older videos', async () => {
   fetch.mockImplementation(() => respond([publication('legacy', { aspectRatio: null, imageModel: 'legacy-image' }), publication('other')]));
-  render(<CreatePublishedGallery isCreatePage />);
+  render(<CreatePublishedGallery />);
   const info = await screen.findByRole('button', { name: 'Generation details for Video legacy' });
   fireEvent.click(info);
   const tooltip = await screen.findByRole('tooltip');
@@ -269,6 +269,28 @@ it('distinguishes missing metadata from layout defaults and reads scalar model f
   expect(tooltip).not.toHaveTextContent('16:9');
   fireEvent.pointerDown(document.body);
   await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+});
+
+it('opens generation details on keyboard focus and dismisses them without moving focus', async () => {
+  render(<CreatePublishedGallery />);
+  const info = await screen.findByRole('button', { name: 'Generation details for Video one' });
+  await act(async () => info.focus());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('16:9');
+  fireEvent.keyDown(info, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  expect(info).toHaveFocus();
+  expect(screen.queryByLabelText('Video preview')).toBeNull();
+});
+
+it('shows generation details on mouse hover without mounting a player', async () => {
+  render(<CreatePublishedGallery />);
+  const info = await screen.findByRole('button', { name: 'Generation details for Video one' });
+  const pointer = new MouseEvent('pointerover', { bubbles: true });
+  Object.defineProperty(pointer, 'pointerType', { value: 'mouse' });
+  fireEvent(info, pointer);
+  fireEvent.mouseEnter(info);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('16:9');
+  expect(screen.queryByLabelText('Video preview')).toBeNull();
 });
 
 it('filters hidden publications and unsafe playback URLs while keeping frame-only fallbacks', async () => {

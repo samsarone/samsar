@@ -1,9 +1,11 @@
+import { HAPPY_WAN_MODEL, buildHappyWanInput } from './HappyWan.js';
 import { sealStaticVideoSubmission } from '../billing/StaticVideoSubmission.js';
 import axios from 'axios';
 
 const DEFAULT_ALIBABA_VIDEO_BASE_URL = 'https://dashscope-intl.aliyuncs.com';
 const HAPPY_HORSE_MODEL = 'happyhorse-1.1-i2v';
 const HAPPY_HORSE_DURATION_OPTIONS = Object.freeze([5, 10, 15]);
+const HAPPY_WAN_REQUEST_PREFIX = 'alibaba-happywan:';
 const HAPPY_HORSE_REQUEST_PREFIX = 'alibaba-happyhorse:';
 
 function normalizeString(value) {
@@ -127,6 +129,14 @@ export function normalizeAlibabaHappyHorseDuration(duration) {
 }
 
 export function buildAlibabaHappyHorseI2VPayload(payload = {}) {
+  if (payload.model === HAPPY_WAN_MODEL) {
+    const input = buildHappyWanInput(payload);
+    return {
+      model: 'happywan',
+      input: { prompt: input.prompt, media: [{ type: 'first_frame', url: input.start_image_url }] },
+      parameters: { duration: input.duration, resolution: '720P', ratio: input.aspect_ratio, audio: input.audio, watermark: false },
+    };
+  }
   const startImage = normalizeString(
     payload.startImage ||
     payload.imageUrl ||
@@ -159,24 +169,22 @@ export function buildAlibabaHappyHorseI2VPayload(payload = {}) {
   };
 }
 
-export function encodeAlibabaHappyHorseGenerationId(taskId) {
+export function encodeAlibabaHappyHorseGenerationId(taskId, model) {
   const normalizedTaskId = normalizeString(taskId);
   if (!normalizedTaskId) {
     throw new Error('Alibaba Happy Horse submit returned no task id.');
   }
-  return `${HAPPY_HORSE_REQUEST_PREFIX}${normalizedTaskId}`;
+  return (model === HAPPY_WAN_MODEL ? HAPPY_WAN_REQUEST_PREFIX : HAPPY_HORSE_REQUEST_PREFIX) + normalizedTaskId;
 }
 
 export function isAlibabaHappyHorseGenerationId(generationId) {
-  return normalizeString(generationId).startsWith(HAPPY_HORSE_REQUEST_PREFIX);
+  return Boolean(getAlibabaHappyHorseTaskId(generationId));
 }
 
 export function getAlibabaHappyHorseTaskId(generationId) {
   const normalizedGenerationId = normalizeString(generationId);
-  if (!normalizedGenerationId.startsWith(HAPPY_HORSE_REQUEST_PREFIX)) {
-    return '';
-  }
-  return normalizedGenerationId.slice(HAPPY_HORSE_REQUEST_PREFIX.length);
+  const prefix = [HAPPY_HORSE_REQUEST_PREFIX, HAPPY_WAN_REQUEST_PREFIX].find(value => normalizedGenerationId.startsWith(value));
+  return prefix ? normalizedGenerationId.slice(prefix.length) : '';
 }
 
 export function parseAlibabaHappyHorseTask(data = {}) {
@@ -248,7 +256,7 @@ export async function generateAlibabaHappyHorseImgToVideoLayer(payload = {}) {
   const host = getAlibabaHappyHorseBaseUrl();
   await sealStaticVideoSubmission(payload, { adapter: 'alibabaCloud', model: requestBody.model,
     resolution: requestBody.parameters.resolution, seconds: requestBody.parameters.duration,
-    region: host.includes('dashscope-intl') ? 'international' : host.includes('dashscope.aliyuncs.com') ? 'china' : 'global' });
+    region: (host.includes('dashscope-intl') || (payload.model === HAPPY_WAN_MODEL && host.includes('ap-southeast-1'))) ? 'international' : host.includes('dashscope.aliyuncs.com') ? 'china' : 'global' });
   let response;
   try {
     response = await axios.post(
@@ -271,7 +279,7 @@ export async function generateAlibabaHappyHorseImgToVideoLayer(payload = {}) {
     );
   }
 
-  return encodeAlibabaHappyHorseGenerationId(response?.data?.output?.task_id);
+  return encodeAlibabaHappyHorseGenerationId(response?.data?.output?.task_id, payload.model);
 }
 
 export async function listenToPendingAlibabaHappyHorseImgToVidRequests(payload = {}) {

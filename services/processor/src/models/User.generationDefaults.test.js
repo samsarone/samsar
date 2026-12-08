@@ -5,12 +5,12 @@ import User from '../schema/User.js';
 import { ensureDefaultTextModelsForUser } from './User.js';
 import { getDefaultUserInferenceModel } from '../consts/InferenceModels.js';
 
-test('new users default to Claude Fable 5.2, GPT Image 2.6, and Happy Horse 1.1', () => {
+test('new users default to Claude Fable 5.2, GPT Image 2.6, and HappyWan', () => {
   const user = new User();
   assert.equal(user.selectedInferenceModel, 'claude-fable-5.2');
   assert.equal(user.selectedAssistantModel, 'claude-fable-5.2');
   assert.equal(user.agentImageModel, 'GPTIMAGE2.5');
-  assert.equal(user.agentVideoModel, 'HAPPYHORSEI2V');
+  assert.equal(user.agentVideoModel, 'HAPPYWANI2V');
   assert.equal(user.selectedInferenceEffort, 'high');
 });
 
@@ -25,7 +25,7 @@ test('missing text preferences receive the new defaults without replacing explic
     selectedAssistantModel: 'gemini-4-carbon',
     selectedInferenceEffort: 'xhigh',
     agentImageModel: 'NANOBANANA2',
-    agentVideoModel: 'RUNWAYML',
+    agentVideoModel: 'VEO3.1I2VFAST',
   });
   existing.save = async () => {};
   await ensureDefaultTextModelsForUser(existing);
@@ -33,7 +33,7 @@ test('missing text preferences receive the new defaults without replacing explic
   assert.equal(existing.selectedAssistantModel, 'gemini-4-carbon');
   assert.equal(existing.selectedInferenceEffort, 'xhigh');
   assert.equal(existing.agentImageModel, 'NANOBANANA2');
-  assert.equal(existing.agentVideoModel, 'RUNWAYML');
+  assert.equal(existing.agentVideoModel, 'VEO3.1I2VFAST');
 });
 
 test('system inference defaults to Claude and honors an explicit environment selection', () => {

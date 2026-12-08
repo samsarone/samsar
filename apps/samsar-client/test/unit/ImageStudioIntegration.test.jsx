@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -82,8 +82,9 @@ beforeEach(() => {
   vi.spyOn(toast, 'success').mockReturnValue('test-success');
 });
 
-function mount(path = '/image/studio/image-project') {
+function mount(path = '/image/studio/image-project', navigation = null) {
   return render(<MemoryRouter initialEntries={[path]}><ColorModeProvider><LocalizationProvider><NavCanvasControlProvider><AlertDialogProvider>
+    {navigation}
     <Routes><Route path='/image/studio/:id' element={<ImageStudioHome />} /><Route path='/image/studio' element={<ImageStudioHome />} /></Routes>
   </AlertDialogProvider></NavCanvasControlProvider></LocalizationProvider></ColorModeProvider></MemoryRouter>);
 }
@@ -94,6 +95,31 @@ async function loaded() {
 }
 
 describe('image studio integration', () => {
+  it('opens an empty Assistant in a new project and restores the original conversation when returning', async () => {
+    const original = project({ sessionMessages: [{ id: 'first', role: 'assistant', content: 'First project reply' }] });
+    let resolveNew;
+    axios.get.mockImplementation(async url => {
+      if (url.includes('session_details?id=new-project')) return new Promise(resolve => { resolveNew = resolve; });
+      return { data: original };
+    });
+    mount(undefined, <><Link to="/image/studio/new-project">New project</Link>
+      <Link to="/image/studio/image-project">Original project</Link></>);
+    const openAssistant = () => fireEvent.click(screen.getByRole('button', { name: 'Assistant', exact: true }));
+    await loaded();
+    openAssistant();
+    await screen.findByText('First project reply');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message assistant' }), { target: { value: 'First project draft' } });
+    fireEvent.click(screen.getByText('New project'));
+    openAssistant();
+    expect(screen.queryByText('First project reply')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message assistant' })).toHaveValue('');
+    await act(async () => resolveNew({ data: project({ _id: 'new-project' }) }));
+    expect(screen.getByText('How can I help with your session?')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Original project'));
+    openAssistant();
+    await screen.findByText('First project reply');
+  });
+
   it('streams assistant progress through polling after SSE and temporary status failures', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 404 }));
     if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();

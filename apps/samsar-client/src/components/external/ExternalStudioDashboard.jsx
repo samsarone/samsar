@@ -1,4 +1,6 @@
 import { getUiLocale, formatUiNumber } from '../../utils/localization.js';
+import CreateSubtitleSettings from '../account/CreateSubtitleSettings.jsx';
+import { useCreationPreferences } from '../../hooks/useCreationPreferences.js';
 import GuidedHelpPreferences from "../guidedHelp/GuidedHelpPreferences.jsx";
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
@@ -22,15 +24,13 @@ import {
 const PROCESSOR_SERVER = import.meta.env.VITE_PROCESSOR_API || 'http://localhost:3002';
 
 const TEXT_MODELS = [
-  { get label() { return uiText("RunwayML Gen 4.5"); }, value: 'RUNWAYML' },
   { get label() { return uiText("Veo 3.1"); }, value: 'VEO3.1I2V' },
   { get label() { return uiText("Veo 3.1 Fast"); }, value: 'VEO3.1I2VFAST' },
-  { get label() { return uiText("Nvidia Cosmos 3"); }, value: 'COSMOS3SUPERI2V' },
-  { get label() { return uiText("Seedance 1.5"); }, value: 'SEEDANCEI2V' },
   { get label() { return uiText("Seedance 2.0"); }, value: 'SEEDANCE2.0I2V' },
   { get label() { return uiText("Seedance 2.5"); }, value: 'SEEDANCE2.5I2V' },
   { get label() { return uiText("Seedance 2.5 Flash"); }, value: 'SEEDANCE2.5FLASHI2V' },
   { get label() { return uiText("Kling 4"); }, value: 'KLINGIMGTOVID4' },
+  { label: 'HappyWan', value: 'HAPPYWANI2V' },
   { get label() { return uiText("Custom Image to Video"); }, value: 'CUSTOM_IMAGE_TO_VIDEO' },
 ];
 
@@ -49,13 +49,11 @@ const IMAGE_MODELS = [
 const IMAGE_LIST_VIDEO_MODELS = [
   { get label() { return uiText("Veo 3.1"); }, value: 'VEO3.1I2V' },
   { get label() { return uiText("Veo 3.1 Fast"); }, value: 'VEO3.1I2VFAST' },
-  { get label() { return uiText("Nvidia Cosmos 3"); }, value: 'COSMOS3SUPERI2V' },
-  { get label() { return uiText("Seedance 1.5"); }, value: 'SEEDANCEI2V' },
   { get label() { return uiText("Seedance 2.0"); }, value: 'SEEDANCE2.0I2V' },
   { get label() { return uiText("Seedance 2.5"); }, value: 'SEEDANCE2.5I2V' },
   { get label() { return uiText("Seedance 2.5 Flash"); }, value: 'SEEDANCE2.5FLASHI2V' },
   { get label() { return uiText("Kling 4"); }, value: 'KLINGIMGTOVID4' },
-  { get label() { return uiText("RunwayML Gen 4.5"); }, value: 'RUNWAYML' },
+  { label: 'HappyWan', value: 'HAPPYWANI2V' },
   { get label() { return uiText("Custom Image to Video"); }, value: 'CUSTOM_IMAGE_TO_VIDEO' },
 ];
 
@@ -110,12 +108,13 @@ export default function ExternalStudioDashboard() {
       <ExternalRenderStatus key={JSON.stringify([user._id, requestId])} requestId={requestId} apiServer={PROCESSOR_SERVER} />
     </VidgeniePageShell>;
   }
-  return <ExternalStudioContent key={user._id} openCredits={hash === '#credits'} />;
+  return <ExternalStudioContent key={user._id} openCredits={hash === '#credits'} openSettings={hash === '#settings'} />;
 }
 
-function ExternalStudioContent({ openCredits }) {
+function ExternalStudioContent({ openCredits, openSettings }) {
   const navigate = useNavigate();
   const { user, resetUser } = useUser();
+  const { defaults, savePreferences, preferenceError } = useCreationPreferences(user);
   const creditsSection = useRef(null);
   const [credits, setCredits] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -136,7 +135,7 @@ function ExternalStudioContent({ openCredits }) {
   const [imageForm, setImageForm] = useState({
     prompt: '',
     duration: '10',
-    video_model: 'RUNWAYML',
+    video_model: 'HAPPYWANI2V',
     image_model: IMAGE_MODELS[0].value,
     enable_subtitles: true,
   });
@@ -528,9 +527,15 @@ function ExternalStudioContent({ openCredits }) {
           </div>
         </div>
 
-        <details className="mt-3 text-sm text-slate-200">
+        <details id="settings" open={openSettings || undefined} className="mt-3 text-sm text-slate-200">
           <summary className="w-fit cursor-pointer rounded py-2 font-medium focus-visible:outline focus-visible:outline-2">{uiText("Settings")}</summary>
-          <div className="mt-1 max-w-md"><GuidedHelpPreferences /></div>
+          <div className="mt-1 max-w-md space-y-3">
+            <p>{uiText('Create subtitle settings are saved on this device.')}</p>
+            <CreateSubtitleSettings defaults={defaults} available={canGenerateSubtitles}
+              onChange={(key, value) => savePreferences({ [key]: value })} />
+            {preferenceError && <p role="alert">{preferenceError}</p>}
+            <GuidedHelpPreferences />
+          </div>
         </details>
 
         {notice ? (

@@ -2,7 +2,7 @@ import CreateAssistantWelcome, { createWelcomeText } from './CreateAssistantWelc
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { DEFAULT_TEXT_MODEL } from '../../utils/generationDefaults.mjs';
 import { translateText as uiText, formatUiDate } from '../../utils/localization.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import TextareaAutosize from 'react-textarea-autosize';
 import {
@@ -17,7 +17,6 @@ import { useColorMode } from '../../contexts/ColorMode.jsx';
 import { useUser } from "../../contexts/UserContext.jsx";
 import CommonButton from '../common/CommonButton.tsx';
 import GeminiModelSelect from "../common/GeminiModelSelect.jsx";
-import { ASSISTANT_MODEL_TYPES } from "../../constants/Types.ts";
 import { getHeaders } from "../../utils/web.jsx";
 import { useDeploymentModelAvailability } from "../../hooks/useDeploymentModelAvailability.js";
 import { useInferenceModelAvailability } from "../../hooks/useInferenceModelAvailability.js";
@@ -147,7 +146,7 @@ export default function AssistantHome(props) {
   } = props;
 
   const { colorMode } = useColorMode();
-  const { user, getUserAPI } = useUser();
+  const { user, applySavedAssistantModel } = useUser();
   const isCreate = workspace === 'create';
   const createGuest = isCreate && !user?._id;
   const {
@@ -162,12 +161,15 @@ export default function AssistantHome(props) {
   const panelRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const activeSessionRef = useRef(sessionId);
-  activeSessionRef.current = sessionId;
   const interactionVersionRef = useRef(0);
   const [userInput, setUserInput] = useState('');
-  const [assistantModel, setAssistantModel] = useState(
-    ASSISTANT_MODEL_TYPES.find((model) => model.value === DEFAULT_TEXT_MODEL) || ASSISTANT_MODEL_TYPES[0]
+  const [modelSave, setModelSave] = useState(null);
+  const ownerId = user?._id;
+  const isSavingModel = modelSave?.ownerId === ownerId && modelSave?.status === 'saving';
+  const assistantModel = resolveAllowedInferenceModelOption(
+    isSavingModel ? modelSave.value : user?.selectedAssistantModel,
+    assistantModelOptions,
+    DEFAULT_TEXT_MODEL,
   );
   const [deletingMessageId, setDeletingMessageId] = useState(null);
   const [isResetting, setIsResetting] = useState(false);
@@ -180,34 +182,10 @@ export default function AssistantHome(props) {
     isStandaloneDeployment &&
     (isInferenceModelAvailabilityLoading || !hasConfiguredInferenceModels);
 
-  async function updateUserAssistantModel(newModelValue) {
-    try {
-      const headers = getHeaders();
-      await axios.post(`${PROCESSOR_SERVER}/users/update`, { selectedAssistantModel: newModelValue }, headers);
-      getUserAPI();
-    } catch  {
-    }
-  }
-
-  useEffect(() => {
-    if (!user) return;
-    const userAssistantModel = user.selectedAssistantModel || DEFAULT_TEXT_MODEL;
-    const userAssistantModelOption = resolveAllowedInferenceModelOption(
-      userAssistantModel,
-      assistantModelOptions,
-      DEFAULT_TEXT_MODEL,
-    );
-    setAssistantModel(userAssistantModelOption);
-
-    // A temporary provider fallback must not replace the saved assistant preference.
-  }, [assistantModelOptions, user]);
-
   useEffect(() => {
     if (!isOpen) return;
     const timer = setTimeout(() => {
-      if (messagesEndRef.current) {
-        messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      }
+      messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
     }, 80);
 
     return () => clearTimeout(timer);
@@ -229,40 +207,50 @@ export default function AssistantHome(props) {
     setIsOpen(false);
   }
 
-  const handleAssistantModelChange = (newValue) => {
-    if (!newValue?.value) return;
-    setAssistantModel(newValue);
-    updateUserAssistantModel(newValue.value);
+  const handleAssistantModelChange = async (option) => {
+    const value = option?.value;
+    if (!ownerId || !value || value === user.selectedAssistantModel || isSavingModel) return;
+    const save = { ownerId, value, status: 'saving' };
+    setModelSave(save);
+    try {
+      await axios.post(`${PROCESSOR_SERVER}/users/update`, { selectedAssistantModel: value }, getHeaders());
+      applySavedAssistantModel(ownerId, value);
+      setModelSave(current => current === save ? null : current);
+    } catch {
+      setModelSave(current => current === save ? { ...save, status: 'failed' } : current);
+    }
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const normalizedInput = userInput.trim();
-    if (!normalizedInput || isAssistantQueryGenerating || deliveryError?.retryable || isPreparingFrameImage || isAssistantModelUnavailable || isResetting || isResetConfirmVisible) return;
+    if (!normalizedInput || isSavingModel || isAssistantQueryGenerating || deliveryError?.retryable || isPreparingFrameImage || isAssistantModelUnavailable || isResetting || isResetConfirmVisible) return;
     const interactionVersion = interactionVersionRef.current;
-    const submittedSessionId = sessionId;
+    const isCurrent = () => interactionVersion === interactionVersionRef.current;
 
     let requestOptions;
     if (includeFrameImage && typeof getFrameImageData === 'function') {
       try {
         setIsPreparingFrameImage(true);
         const frameImage = await getFrameImageData();
+        if (!isCurrent()) return;
         if (!frameImage?.dataUrl) {
           window.alert(uiText("Unable to capture the current frame image."));
           return;
         }
         requestOptions = { frameImage };
       } catch  {
+        if (!isCurrent()) return;
         window.alert(uiText("Unable to capture the current frame image."));
         return;
       } finally {
-        if (interactionVersion === interactionVersionRef.current && submittedSessionId === activeSessionRef.current) {
+        if (isCurrent()) {
           setIsPreparingFrameImage(false);
         }
       }
     }
 
-    if (interactionVersion !== interactionVersionRef.current || submittedSessionId !== activeSessionRef.current) return;
+    if (!isCurrent()) return;
     submitAssistantQuery(normalizedInput, requestOptions);
     setUserInput('');
     setIsOpen(true);
@@ -273,6 +261,7 @@ export default function AssistantHome(props) {
     const confirmed = window.confirm(uiText("Delete this assistant exchange from the current session?"));
     if (!confirmed) return;
 
+    const version = interactionVersionRef.current;
     try {
       setDeletingMessageId(messageId);
       if (onDeleteMessage) {
@@ -292,15 +281,19 @@ export default function AssistantHome(props) {
         { id: sessionId, messageId, ...(workspace ? { workspace } : {}) },
         headers
       );
+      if (version !== interactionVersionRef.current) return;
       onSessionMessagesChange?.(response?.data?.sessionDetails?.sessionMessages || []);
       onAssistantQueryGeneratingChange?.(Boolean(response?.data?.sessionDetails?.sessionMessageGenerationPending));
     } finally {
-      setDeletingMessageId(null);
+      if (version === interactionVersionRef.current) setDeletingMessageId(null);
     }
   };
 
   const applyResetSessionState = (sessionDetails) => {
     interactionVersionRef.current += 1;
+    setIsResetting(false);
+    setDeletingMessageId(null);
+    setApplyingSceneActionId(null);
     onSessionCleared?.(sessionDetails);
     setUserInput('');
     setIncludeFrameImage(false);
@@ -331,14 +324,14 @@ export default function AssistantHome(props) {
   const handleResetMessages = async () => {
     if (!onResetMessages && !sessionId) return;
 
-    const clearingSessionId = sessionId;
+    const version = interactionVersionRef.current;
     try {
       setIsResetting(true);
       setResetError('');
       if (onResetMessages) {
         const resetResponse = await onResetMessages();
         const sessionDetails = resetResponse?.data?.sessionDetails || resetResponse?.sessionDetails || null;
-        if (activeSessionRef.current !== clearingSessionId) return;
+        if (version !== interactionVersionRef.current) return;
         applyResetSessionState(sessionDetails);
         setIsResetConfirmVisible(false);
         return;
@@ -351,16 +344,16 @@ export default function AssistantHome(props) {
         { id: sessionId, ...(workspace ? { workspace } : {}) },
         headers
       );
-      if (activeSessionRef.current !== clearingSessionId) return;
+      if (version !== interactionVersionRef.current) return;
       applyResetSessionState(response?.data?.sessionDetails || null);
       setUserInput('');
       setIsResetConfirmVisible(false);
     } catch (error) {
-      if (activeSessionRef.current === clearingSessionId) {
+      if (version === interactionVersionRef.current) {
         setResetError(error?.response?.data?.error || error?.message || uiText("Unable to clear the assistant session."));
       }
     } finally {
-      setIsResetting(false);
+      if (version === interactionVersionRef.current) setIsResetting(false);
     }
   };
 
@@ -379,6 +372,7 @@ export default function AssistantHome(props) {
     const headers = getHeaders();
     if (!headers) return;
 
+    const version = interactionVersionRef.current;
     try {
       setApplyingSceneActionId(actionId);
       const response = await axios.post(
@@ -390,14 +384,16 @@ export default function AssistantHome(props) {
         },
         headers
       );
+      if (version !== interactionVersionRef.current) return;
       const responseData = response?.data || {};
       onSessionMessagesChange?.(responseData?.sessionDetails?.sessionMessages || []);
       onAssistantQueryGeneratingChange?.(false);
       onSceneActionApplied?.(responseData);
     } catch (error) {
+      if (version !== interactionVersionRef.current) return;
       window.alert(error?.response?.data?.error || uiText("Unable to apply scene action."));
     } finally {
-      setApplyingSceneActionId(null);
+      if (version === interactionVersionRef.current) setApplyingSceneActionId(null);
     }
   };
 
@@ -501,13 +497,16 @@ export default function AssistantHome(props) {
   const canIncludeFrameImage = typeof getFrameImageData === 'function';
   const assistantInputPlaceholder = uiText("Ask about this session...");
 
-  useEffect(() => {
-    interactionVersionRef.current += 1;
+  useLayoutEffect(() => {
+    setIsResetting(false);
+    setDeletingMessageId(null);
+    setApplyingSceneActionId(null);
     setUserInput('');
     setIncludeFrameImage(false);
     setIsPreparingFrameImage(false);
     setIsResetConfirmVisible(false);
     setResetError('');
+    return () => { interactionVersionRef.current += 1; };
   }, [sessionId]);
 
   return (
@@ -552,7 +551,7 @@ export default function AssistantHome(props) {
                     onChange={handleAssistantModelChange}
                     primaryAdapterByModel={primaryAdapterByModel}
                     isStandaloneDeployment={isStandaloneDeployment}
-                    isDisabled={isAssistantModelUnavailable || isResetting}
+                    isDisabled={isAssistantModelUnavailable || isSavingModel || isResetting}
                     isSearchable={false}
                     compactLayout
                     truncateLabels
@@ -743,6 +742,9 @@ export default function AssistantHome(props) {
               {isStandaloneDeployment && !isInferenceModelAvailabilityLoading && !hasConfiguredInferenceModels ? (
                 <div className="mb-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-medium text-amber-600 dark:text-amber-200">{uiText("Configure OpenAI, Google Cloud, Alibaba Cloud, OpenRouter, or a Samsar API key in setup to use the assistant.")}</div>
               ) : null}
+              {modelSave?.ownerId === ownerId && modelSave?.status === 'failed' && (
+                <div role="alert" className="mb-3 text-sm text-danger">{uiText('Unable to save the assistant model. Please try again.')}</div>
+              )}
               {deliveryError && (
                 <div role="alert" className="mb-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-left text-sm">
                   {uiText(deliveryError.message)}
@@ -787,7 +789,7 @@ export default function AssistantHome(props) {
                 <CommonButton
                   type="submit"
                   isPending={isAssistantQueryGenerating || isPreparingFrameImage}
-                  isDisabled={Boolean(deliveryError?.retryable) || isAssistantModelUnavailable || isResetting || isResetConfirmVisible || !userInput.trim()}
+                  isDisabled={isSavingModel || Boolean(deliveryError?.retryable) || isAssistantModelUnavailable || isResetting || isResetConfirmVisible || !userInput.trim()}
                   extraClasses="!m-0 min-w-[72px] shrink-0"
                 >{uiText("Send")}</CommonButton>
               </div>

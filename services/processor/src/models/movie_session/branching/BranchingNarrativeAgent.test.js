@@ -1,3 +1,4 @@
+import { getMaxSpeechCharacterLimitForModel } from '../utils/ModelUtils.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -57,8 +58,8 @@ function buildParentMovieResourceList() {
       {
         audio: 'The city wakes before the sun reaches the water.',
         startTime: 0,
-        duration: 4,
-        endTime: 4,
+        duration: 5,
+        endTime: 5,
         type: 'speech',
         sceneIndex: 0,
         subType: 'narration',
@@ -72,8 +73,8 @@ function buildParentMovieResourceList() {
       {
         audio: 'The old route is still open.',
         startTime: 10,
-        duration: 4,
-        endTime: 14,
+        duration: 5,
+        endTime: 15,
         type: 'speech',
         sceneIndex: 2,
         subType: 'character',
@@ -131,8 +132,8 @@ function buildValidSuffix() {
       {
         audio: 'We take the river before the storm closes in.',
         startTime: 10,
-        duration: 4,
-        endTime: 14,
+        duration: 5,
+        endTime: 15,
         type: 'speech',
         sceneIndex: 2,
         subType: 'character',
@@ -306,7 +307,7 @@ test('generates a full child movieResourceList with an exact cloned prefix and i
       path_description: 'Ada boards the ferry and races downstream.',
     },
     inferenceModel: 'gpt-6.2-astra-xhigh',
-    videoGenerationModel: 'COSMOS3SUPERI2V',
+    videoGenerationModel: 'HAPPYWANI2V',
     requestKey: 'narrative:create_branching:level-1:path-1:mrl',
     externalRequestContext: { sessionId: 'branch-request-2', userId: 'user-1' },
     onInferenceResponse: (receipt) => receipts.push(receipt),
@@ -347,14 +348,14 @@ test('generates a full child movieResourceList with an exact cloned prefix and i
   );
   assert.match(
     capturedRequest.messages[0].content,
-    /44 characters or fewer for a 7-second scene/,
+    /39 characters or fewer for a 7-second scene/,
   );
   assert.match(
     capturedRequest.messages[0].content,
     /spaces and punctuation count toward the limit/,
   );
   const payload = JSON.parse(capturedRequest.messages[1].content);
-  assert.equal(payload.videoGenerationModel, 'COSMOS3SUPERI2V');
+  assert.equal(payload.videoGenerationModel, 'HAPPYWANI2V');
   assert.deepEqual(payload.timelineSlots, [
     { sceneIndex: 2, startTime: 10, duration: 5, endTime: 15 },
     { sceneIndex: 3, startTime: 15, duration: 5, endTime: 20 },
@@ -365,10 +366,11 @@ test('generates a full child movieResourceList with an exact cloned prefix and i
 });
 
 test('retries a branch suffix whose speech exceeds the model-aware tolerance', async () => {
+  const limit = getMaxSpeechCharacterLimitForModel('HAPPYWANI2V').validationMaxCharacters;
   const invalidSuffix = buildValidSuffix();
-  invalidSuffix.sounds[0].audio = 'a'.repeat(58);
+  invalidSuffix.sounds[0].audio = 'a'.repeat(limit + 1);
   const validSuffix = buildValidSuffix();
-  validSuffix.sounds[0].audio = 'a'.repeat(57);
+  validSuffix.sounds[0].audio = 'a'.repeat(limit);
   const responses = [
     completion(JSON.stringify(invalidSuffix), 'QWEN3.8'),
     completion(JSON.stringify(validSuffix), 'QWEN3.8'),
@@ -384,7 +386,7 @@ test('retries a branch suffix whose speech exceeds the model-aware tolerance', a
       path_description: 'Ada boards the ferry and races downstream.',
     },
     inferenceModel: 'QWEN3.8',
-    videoGenerationModel: 'COSMOS3SUPERI2V',
+    videoGenerationModel: 'HAPPYWANI2V',
     maxAttempts: 2,
     retryDelayMs: 1,
     onInferenceResponse: (receipt) => receipts.push(receipt),
@@ -394,7 +396,7 @@ test('retries a branch suffix whose speech exceeds the model-aware tolerance', a
     },
   });
 
-  assert.equal(result.sounds.find((sound) => sound.sceneIndex === 2).audio.length, 57);
+  assert.equal(result.sounds.find((sound) => sound.sceneIndex === 2).audio.length, limit);
   assert.equal(receipts.length, 2);
   assert.deepEqual(receipts.map((receipt) => receipt.attempt), [1, 2]);
 });

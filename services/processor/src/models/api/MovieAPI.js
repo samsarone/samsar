@@ -1,3 +1,4 @@
+import { isRetiredExpressVideoModel } from '../../consts/ExpressVideoModelOptions.js';
 import { normalizeGPTImageRequestModelKey } from '../../consts/GPTImageModelKeys.js';
 import { assertKlingImageAppPayload } from '../../consts/KlingImageModel.js';
 import VideoSession from "../../schema/VideoSession.js";
@@ -393,7 +394,7 @@ export function resolveTextToVideoPreflightBillingDuration({
   requestedDuration,
   estimatedOutroDuration = 0,
   preparedNarrativeArtifacts = null,
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   framesPerSecond = 24,
 } = {}) {
   const normalizedRequestedDuration = Number(requestedDuration);
@@ -472,6 +473,12 @@ async function requestCreateVideoInternal(userId, payload = {}, webhookUrl, {
   await getDBConnectionString();
   const existingAdmission = await existingHostedAdmissionResponse(userId, payload);
   if (existingAdmission) return existingAdmission;
+  if (isRetiredExpressVideoModel(payload.video_model ?? payload.videoModel ?? payload.videoGenerationModel)) {
+    throw Object.assign(new Error('This video model is no longer available for Express generation.'), {
+      status: 400, statusCode: 400, code: 'INVALID_VIDEO_MODEL',
+    });
+  }
+
 
 
   const reusesNarrativeArtifacts = Boolean(preparedNarrativeArtifacts);
@@ -562,7 +569,7 @@ async function requestCreateVideoInternal(userId, payload = {}, webhookUrl, {
     payload,
     customAdapters,
     defaultImageModel: payload.image_model || payload.imageModel || 'GPTIMAGEONE',
-    defaultVideoModel: payload.video_model || payload.videoModel || 'RUNWAYML',
+    defaultVideoModel: payload.video_model || payload.videoModel || 'HAPPYWANI2V',
   });
   assertKlingImageAppPayload(customModelOverrides.payload);
   const samsarExternalProviderStages = buildDockerSamsarExternalProviderStages({
@@ -570,7 +577,7 @@ async function requestCreateVideoInternal(userId, payload = {}, webhookUrl, {
     userData: textToVideoUserData,
     customAdapters,
     imageModel: customModelOverrides.payload.image_model || customModelOverrides.payload.imageModel || 'GPTIMAGEONE',
-    videoModel: customModelOverrides.payload.video_model || customModelOverrides.payload.videoModel || 'RUNWAYML',
+    videoModel: customModelOverrides.payload.video_model || customModelOverrides.payload.videoModel || 'HAPPYWANI2V',
   });
   const requestedTextDuration = normalizeTextToVideoDurationSeconds(payload.duration);
   const estimatedOutroDuration = generatedOutroOptions.generate_outro_image === true ||
@@ -580,7 +587,7 @@ async function requestCreateVideoInternal(userId, payload = {}, webhookUrl, {
   const selectedVideoModel =
     customModelOverrides.payload.video_model ||
     customModelOverrides.payload.videoModel ||
-    'RUNWAYML';
+    'HAPPYWANI2V';
   const estimatedTextDuration = resolveTextToVideoPreflightBillingDuration({
     requestedDuration: requestedTextDuration,
     estimatedOutroDuration,
@@ -680,7 +687,7 @@ async function requestCreateVideoInternal(userId, payload = {}, webhookUrl, {
     addFooterAnimation: footerAnimationOptions.add_footer_animation,
     expressGenerationType: 'TEXT_TO_VIDEO',
     isExpressGeneration: true,
-    expressGenerativeVideoModel: customModelOverrides.payload.video_model || customModelOverrides.payload.videoModel || 'RUNWAYML',
+    expressGenerativeVideoModel: customModelOverrides.payload.video_model || customModelOverrides.payload.videoModel || 'HAPPYWANI2V',
     expressGenerationImageModel: customModelOverrides.payload.image_model || customModelOverrides.payload.imageModel || 'GPTIMAGEONE',
     backingTrackModel: requestedBackingTrackModel,
     ttsModel: requestedTTSModel,
@@ -730,7 +737,7 @@ async function createUnifiedSessionAndUpdateWebhook(userId, payload, webhookUrl,
 
   const {
     tone = 'grounded',
-    video_model = 'RUNWAYML',
+    video_model = 'HAPPYWANI2V',
     image_model = 'GPTIMAGEONE',
     prompt,
     duration = 10,

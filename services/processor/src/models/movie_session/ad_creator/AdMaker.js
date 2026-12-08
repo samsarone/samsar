@@ -1,3 +1,4 @@
+import { currentExpressVideoPreference } from '../../../consts/ExpressVideoModelOptions.js';
 import { refundLegacyProvisionalCredits } from '../../LegacyProvisionalRefund.js';
 import { normalizeStoredGPTImageModelKey } from '../../../consts/GPTImageModelKeys.js';
 import { getDBConnectionString } from "../../DBString.js";
@@ -40,7 +41,7 @@ export async function createAdMakerSession(userId, payload) {
   const userData = await User.findById(userId);
 
   const imageModel = normalizeStoredGPTImageModelKey(userData.agentImageModel) || 'GPTIMAGE2.5';
-  const videoGenerationModel = userData.agentVideoModel || 'RUNWAYML';
+  const videoGenerationModel = currentExpressVideoPreference(userData.agentVideoModel) || 'HAPPYWANI2V';
 
   const musicProvider = normalizeBackingTrackProvider(userData.backingTrackModel || 'ELEVENLABS_MUSIC');
 

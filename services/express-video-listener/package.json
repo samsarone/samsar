@@ -30,7 +30,7 @@
     "samsar-js": "0.48.48",
     "sharp": "^0.35.4",
     "zod": "^3.24.1",
-    "@samsar/db": "file:vendor/samsar-db-1.0.0.tgz"
+    "@samsar/db": "file:vendor/samsar-db-1.0.4.tgz"
   },
   "overrides": {
     "async": "3.2.6",

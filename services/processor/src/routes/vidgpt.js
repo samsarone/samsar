@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
 import express from 'express';
+import { isRetiredExpressVideoModel } from '../consts/ExpressVideoModelOptions.js';
 import axios from 'axios';
 
 import { verifyUserAuth, } from '../models/Auth.js';
@@ -20,6 +21,9 @@ router.post('/create', async function (req, res) {
   if (!userId) {
     res.status(401).send("Unauthorized");
     return;
+  }
+  if (isRetiredExpressVideoModel(payload?.videoGenerationModel)) {
+    return res.status(400).json({ error: 'This video model is no longer available for Express generation.' });
   }
 
   try {
@@ -43,6 +47,9 @@ router.post('/create_new_session_with_body', async function (req, res) {
     res.status(401).send("Unauthorized");
     return;
   }
+  if (isRetiredExpressVideoModel(payload?.videoGenerationModel)) {
+    return res.status(400).json({ error: 'This video model is no longer available for Express generation.' });
+  }
 
   try {
     const sessionData = await createVidGPTSessionWithBody(userId, payload);
@@ -62,6 +69,9 @@ router.post('/create_info_vid', async function (req, res) {
   if (!userId) {
     res.status(401).send("Unauthorized");
     return;
+  }
+  if (isRetiredExpressVideoModel(payload?.videoGenerationModel)) {
+    return res.status(400).json({ error: 'This video model is no longer available for Express generation.' });
   }
 
   void createInfoVidSession(userId, payload).catch((error) => {

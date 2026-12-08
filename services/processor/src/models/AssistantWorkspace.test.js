@@ -45,3 +45,19 @@ test('workspace API rejects arbitrary stores and IDs before touching conversatio
   await assert.rejects(context.assertAssistantWorkspaceAccess('owner', { id: '../secret', workspace: 'audio' }), { status: 400 });
   assert.equal(rows.size, 0);
 });
+
+test('Create drafts reopen their own conversation and never inherit another draft or the legacy workspace', async () => {
+  const { context } = harness();
+  const draftId = '1234567890abcdef12345678';
+  const open = (owner, key) => context.openAssistantWorkspace(owner, { workspace: 'create', draftId: key });
+  const first = await open('owner', draftId);
+  assert.equal(first.draftId, draftId);
+  const access = id => context.assertAssistantWorkspaceAccess('owner', { id, workspace: 'create' });
+  (await access(first.id)).sessionMessages.push({ content: 'First idea' });
+  assert.equal((await open('owner', draftId)).id, first.id);
+  const second = await open('owner', '2234567890abcdef12345678');
+  assert.equal((await access(second.id)).sessionMessages.length, 0);
+  assert.notEqual((await open('other', draftId)).id, first.id);
+  assert.notEqual((await open('owner', undefined)).id, first.id);
+  await assert.rejects(open('owner', ''), { status: 400 });
+});

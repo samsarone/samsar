@@ -27,7 +27,7 @@
     "replicate": "^1.0.1",
     "samsar-js": "0.48.48",
     "uuid": "11.1.1",
-    "@samsar/db": "file:vendor/samsar-db-1.0.0.tgz"
+    "@samsar/db": "file:vendor/samsar-db-1.0.4.tgz"
   },
   "overrides": {
     "async": "2.6.4",

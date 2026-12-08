@@ -545,7 +545,7 @@ export function validateBranchingSourceRequest(
     );
   }
   const effectiveVideoGenerationModel =
-    videoGenerationModel || source.videoGenerationModel || 'RUNWAYML';
+    videoGenerationModel || source.videoGenerationModel || 'VEO3.1I2VFAST';
   if (!isBranchedVideoModel(effectiveVideoGenerationModel)) {
     throw buildError(
       'The source NarrativeRequest video model is not supported for branching.',
@@ -603,7 +603,7 @@ function buildSourceSnapshot(source) {
     prompt: source.prompt,
     duration: source.duration,
     inferenceModel: source.inferenceModel,
-    videoGenerationModel: source.videoGenerationModel || 'RUNWAYML',
+    videoGenerationModel: source.videoGenerationModel || 'VEO3.1I2VFAST',
     themeJson: deepCloneJson(source.themeJson),
     narrativeJson: deepCloneJson(source.narrativeJson),
     movieResourceList: deepCloneJson(source.movieResourceList),
@@ -743,7 +743,7 @@ export async function processCreateBranchingNarrativeRequest(requestId, dependen
           Math.max(getMaxBranchingLevels(), Number(request.numLevels) || 0),
         ),
         inferenceModel: request.inferenceModel,
-        videoGenerationModel: request.videoGenerationModel || 'RUNWAYML',
+        videoGenerationModel: request.videoGenerationModel || 'VEO3.1I2VFAST',
         requestedDuration: request.duration,
         externalRequestContext: {
           sessionId: request._id.toString(),
@@ -1011,7 +1011,7 @@ export async function createBranchingNarrativeRequest({
   if (!source) {
     validateBranchingSourceRequest(source, normalized.numLevels);
   }
-  const sourceVideoModel = normalizeString(source?.videoGenerationModel) || 'RUNWAYML';
+  const sourceVideoModel = normalizeString(source?.videoGenerationModel) || 'VEO3.1I2VFAST';
   if (normalized.videoModel && normalized.videoModel !== sourceVideoModel) {
     throw buildError(
       'video_model must match the model used by the source singular NarrativeRequest.',

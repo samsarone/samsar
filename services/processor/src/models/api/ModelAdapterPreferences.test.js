@@ -23,7 +23,7 @@ const AVAILABILITY = Object.freeze({
     'QWEN3.8',
     'QWENIMAGE3PRO',
     'WAN2.7PRO',
-    'HAPPYHORSEI2V',
+    'HAPPYWANI2V',
     'SEEDANCE2.0I2V',
     'SEEDANCE2.5I2V',
     'GPTIMAGE2.5',
@@ -32,7 +32,7 @@ const AVAILABILITY = Object.freeze({
     'QWEN3.8': ['alibabaCloud', 'openrouter', 'samsar'],
     QWENIMAGE3PRO: ['alibabaCloud'],
     'WAN2.7PRO': ['alibabaCloud', 'fal', 'samsar'],
-    HAPPYHORSEI2V: ['alibabaCloud', 'fal', 'samsar'],
+    HAPPYWANI2V: ['alibabaCloud', 'fal'],
     'SEEDANCE2.0I2V': ['gmicloud', 'fal'],
     'SEEDANCE2.5I2V': ['gmicloud', 'samsar', 'fal'],
     'GPTIMAGE2.5': ['openai', 'samsar'],
@@ -88,8 +88,8 @@ test('settings expose only installed compatible adapters in stage order', () => 
     'GPTImage 2.6',
   );
   assert.deepEqual(
-    imageToVideo.models.find((model) => model.modelKey === 'HAPPYHORSEI2V').preference,
-    ['alibabaCloud', 'fal', 'samsar'],
+    imageToVideo.models.find((model) => model.modelKey === 'HAPPYWANI2V').preference,
+    ['alibabaCloud', 'fal'],
   );
   assert.deepEqual(
     imageToVideo.models.find((model) => model.modelKey === 'SEEDANCE2.0I2V'),

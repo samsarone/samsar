@@ -21,7 +21,7 @@ import {
   processSamsarExternalSpeechRequest,
 } from '../external/SamsarExternalAudioAdapter.js';
 import { processGenBlazeSpeechRequest } from './GenBlazeSpeech.js';
-import { isStandaloneEdition } from '../util/environmentUtils.js';
+import { getDeploymentEdition, isStandaloneEdition } from '../util/environmentUtils.js';
 import { withAudioAuthenticationFallback } from '../utils/AudioAuthenticationFallback.js';
 
 function normalizeString(value) {
@@ -103,6 +103,10 @@ function normalizeSpeechRequestPayload(speechRequest, normalizedTtsProvider) {
 }
 
 export function resolveSpeechProvider(normalizedTtsProvider, payload = {}) {
+  if (normalizedTtsProvider === 'ELEVENLABS' && getDeploymentEdition() === 'production') {
+    if ((payload.status ?? 'INIT') === 'INIT') return DOCKER_AUDIO_PROVIDER.ELEVENLABS;
+    if (payload.status === 'PENDING' && !payload.submittedAdapter && (payload.apiRequestId || payload.generationId)) return DOCKER_AUDIO_PROVIDER.FAL;
+  }
   if (normalizedTtsProvider === 'CUSTOM_TEXT_TO_SPEECH') {
     return '';
   }

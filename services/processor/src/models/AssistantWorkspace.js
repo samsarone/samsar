@@ -4,18 +4,22 @@ import { getDBConnectionString } from './DBString.js';
 
 const workspaces = new Set(['audio', 'create']);
 
-export async function openAssistantWorkspace(userId, { workspace } = {}) {
+export async function openAssistantWorkspace(userId, { workspace, draftId } = {}) {
   if (!userId || !workspaces.has(workspace)) throw Object.assign(new Error('Invalid assistant workspace.'), { status: 400 });
+  if (draftId !== undefined && (workspace !== 'create' || typeof draftId !== 'string' || !/^[a-f0-9]{24}$/.test(draftId))) {
+    throw Object.assign(new Error('Invalid assistant draft.'), { status: 400 });
+  }
   await getDBConnectionString();
-  // Deterministic ID and atomic upsert make concurrent tabs reuse one owner-scoped conversation.
-  const id = createHash('sha256').update(`assistant-workspace:${workspace}:${userId}`).digest('hex').slice(0, 24);
+  // Older clients and Audio use the existing workspace ID. Each Create draft gets its own ID.
+  const identity = draftId ? JSON.stringify(['create-draft', userId, draftId]) : `assistant-workspace:${workspace}:${userId}`;
+  const id = createHash('sha256').update(identity).digest('hex').slice(0, 24);
   try {
     await AssistantWorkspace.updateOne({ _id: id, userId: String(userId), workspace }, {
       $setOnInsert: { userId: String(userId), workspace, sessionMessages: [], assistantSessionVersion: 0 },
     }, { upsert: true });
   } catch (error) { if (error.code !== 11000) throw error; }
   const session = await assertAssistantWorkspaceAccess(userId, { id, workspace });
-  return { id: String(session._id), assistantSessionVersion: session.assistantSessionVersion || 0 };
+  return { id: String(session._id), ...(draftId ? { draftId } : {}), assistantSessionVersion: session.assistantSessionVersion || 0 };
 }
 
 export async function assertAssistantWorkspaceAccess(userId, { id, workspace } = {}) {

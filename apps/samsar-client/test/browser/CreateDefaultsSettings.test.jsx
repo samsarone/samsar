@@ -113,10 +113,11 @@ it('saves account defaults then uses them when Create submits a new video', asyn
   await page.getByRole('combobox', { name: 'Aspect ratio', exact: true }).selectOptions('9:16');
   await page.getByRole('combobox', { name: 'Reasoning effort', exact: true }).selectOptions('xhigh');
   await page.getByRole('checkbox', { name: 'Enable subtitles', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Subtitle language' }).selectOptions('th');
   await page.getByRole('button', { name: 'Save defaults', exact: true }).click();
   await expect.element(page.getByRole('form', { name: 'Create defaults', exact: true }).getByRole('status')).toHaveTextContent('Create defaults saved.');
   expect(axios.put).toHaveBeenCalledOnce();
-  expect(fixture.currentUser.createDefaults).toMatchObject({ inferenceModel: 'gpt-6.2-astra', imageModel: 'SEEDREAM', videoModel: 'RUNWAYML', duration: 60, aspectRatio: '9:16', inferenceEffort: 'xhigh', enableSubtitles: true });
+  expect(fixture.currentUser.createDefaults).toMatchObject({ inferenceModel: 'gpt-6.2-astra', imageModel: 'SEEDREAM', videoModel: 'RUNWAYML', duration: 60, aspectRatio: '9:16', inferenceEffort: 'xhigh', enableSubtitles: true, subtitleLanguage: 'th' });
   await page.getByRole('button', { name: 'View Projects', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Create', exact: true }).click();
   await expect.element(page.getByRole('heading', { name: 'Create video', exact: true })).toBeVisible();
@@ -127,5 +128,5 @@ it('saves account defaults then uses them when Create submits a new video', asyn
   await page.getByRole('button', { name: 'Create video', exact: true }).click();
   await expect.element(page.getByLabelText('Current route')).toHaveTextContent('/vidgenie/defaults-video?view=preview');
   const createRequest = axios.post.mock.calls.find(([url]) => String(url).includes('/v2/video/step/text_to_video'));
-  expect(createRequest).toEqual([expect.stringContaining('/v2/video/step/text_to_video'), { input: expect.objectContaining({ inference_model: 'gpt-6.2-astra', image_model: 'SEEDREAM', video_model: 'RUNWAYML', duration: 60, aspect_ratio: '9:16', effort: 'xhigh', enable_subtitles: true }) }, headers]);
+  expect(createRequest).toEqual([expect.stringContaining('/v2/video/step/text_to_video'), { input: expect.objectContaining({ inference_model: 'gpt-6.2-astra', image_model: 'SEEDREAM', video_model: 'RUNWAYML', duration: 60, aspect_ratio: '9:16', effort: 'xhigh', enable_subtitles: true, subtitle_language: 'th' }) }, headers]);
 });

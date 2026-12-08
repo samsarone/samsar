@@ -9,7 +9,7 @@ import OneshotEditor from '../../src/components/oneshot_editor/OneshotEditor.jsx
 
 const harness = vi.hoisted(() => ({ session: null, status: null, nextSession: null, inferenceAvailability: null }));
 const nativeFetch = globalThis.fetch;
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../../src/contexts/UserContext.jsx', () => ({
   useUser: () => ({ user: { _id: 'owner', generationCredits: 2000 }, userInitiated: true, userFetching: false, getUserAPI: vi.fn() }),
 }));
@@ -87,6 +87,18 @@ describe('Vidgenie completed session models', () => {
     expect(field.querySelector('input')).toBeDisabled();
   }
 
+  it('shows the recorded format and languages when opening an original request from Create', async () => {
+    completeSession({ aspectRatio: '1:1', language: 'ja', enableSubtitles: true, subtitleLanguage: 'th', subtitleLanguageExplicit: true });
+    await mount();
+    expandRequest();
+    expectModel('Aspect ratio', '1:1');
+    expectModel('Audio language', 'Japanese');
+    expect(screen.getByRole('checkbox', { name: 'Subtitles', exact: true })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+    expect(screen.getByLabelText('Subtitle language')).toHaveValue('th');
+    expect(axios.put).not.toHaveBeenCalled();
+  });
+
   it('preserves an independent subtitle language when changing retranslation language and tabs', async () => {
     completeSession({ speechLanguage: 'en', subtitleLanguage: 'en' });
     axios.post.mockResolvedValue({ data: { request_id: 'new-project' } });
@@ -156,8 +168,8 @@ describe('Vidgenie completed session models', () => {
 
   it.each(['TEXT_TO_VIDEO', 'IMAGE_LIST_TO_VIDEO'])('shows saved %s models and migrates legacy Fable selections instead of browser defaults', async (expressGenerationType) => {
     localStorage.setItem('defaultVidGPTImageGenerationModel', 'GPTIMAGE2.5');
-    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'RUNWAYML');
-    localStorage.setItem('defaultVidgenieImageListVideoGenerationModel', 'RUNWAYML');
+    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'VEO3.1I2VFAST');
+    localStorage.setItem('defaultVidgenieImageListVideoGenerationModel', 'VEO3.1I2VFAST');
     completeSession({
       expressGenerationType,
       expressGenerationImageModel: 'SEEDREAM',
@@ -165,7 +177,7 @@ describe('Vidgenie completed session models', () => {
       expressGenerationInferenceModel: 'claude-fable-5.1',
       expressGenerationInferenceEffort: 'xhigh',
       // Explicit generation settings take priority over older session fields.
-      imageModel: 'NANOBANANAPRO', videoGenerationModel: 'RUNWAYML',
+      imageModel: 'NANOBANANAPRO', videoGenerationModel: 'VEO3.1I2VFAST',
       inferenceModel: 'gpt-6.2-astra', inferenceEffort: 'high',
     });
     await mount();
@@ -177,7 +189,7 @@ describe('Vidgenie completed session models', () => {
     expect(screen.getByRole('combobox', { name: 'Claude model' })).toBeDisabled();
     expectModel('Inference effort', 'xhigh');
     expect(localStorage.getItem('defaultVidGPTImageGenerationModel')).toBe('GPTIMAGE2.5');
-    expect(localStorage.getItem('defaultVIdGPTVideoGenerationModel')).toBe('RUNWAYML');
+    expect(localStorage.getItem('defaultVIdGPTVideoGenerationModel')).toBe('VEO3.1I2VFAST');
     expect(axios.post).not.toHaveBeenCalled();
   });
 
@@ -229,17 +241,17 @@ describe('Vidgenie completed session models', () => {
 
   it('keeps the new-session model defaults after viewing a completed session', async () => {
     localStorage.setItem('defaultVidGPTImageGenerationModel', 'GPTIMAGE2.5');
-    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'RUNWAYML');
+    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'VEO3.1I2VFAST');
     completeSession({ expressGenerationImageModel: 'SEEDREAM', expressGenerativeVideoModel: 'VEO3.1I2V' });
     await mount();
     expandRequest();
     expectModel('Image model', 'Seedream');
     await openNewSession();
     expect(screen.getByText(/^Image model$/i).parentElement).toHaveTextContent('GPTImage 2.6');
-    expect(screen.getByText(/^Video model$/i).parentElement).toHaveTextContent('RunwayML Gen 4.5');
+    expect(screen.getByText(/^Video model$/i).parentElement).toHaveTextContent('VEO3.1 I2V Fast');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit', exact: true })); });
     expect(axios.post).toHaveBeenCalledWith(expect.stringMatching(/\/step\/text_to_video$/), expect.objectContaining({
-      input: expect.objectContaining({ session_id: 'new-project', image_model: 'GPTIMAGE2.5', video_model: 'RUNWAYML' }),
+      input: expect.objectContaining({ session_id: 'new-project', image_model: 'GPTIMAGE2.5', video_model: 'VEO3.1I2VFAST' }),
     }), expect.anything());
   });
 });
@@ -273,7 +285,7 @@ async function openNewSession() {
 
 it('loads the filtered mosaic for a new VidGenie draft and unmounts it when the render is submitted', async () => {
   harness.session = { ...harness.session, inputPrompt: 'Running project', expressGenerationPending: true, isStepVideoGeneration: true };
-  localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'RUNWAYML');
+  localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'VEO3.1I2VFAST');
   localStorage.setItem('vidgeniePreferencesV1', JSON.stringify({ audioLanguage: 'ja' }));
   const feedReads = () => globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/publication?'));
   await mount();
@@ -283,8 +295,8 @@ it('loads the filtered mosaic for a new VidGenie draft and unmounts it when the 
   const example = await screen.findByRole('button', { name: 'Play Published example' });
   await waitFor(() => expect(example).toBeVisible());
   const [[url, options]] = feedReads();
-  expect(Object.fromEntries(new URL(url, 'http://localhost').searchParams)).toMatchObject({
-    inferenceModel: 'claude-fable-5.2', videoModel: 'RUNWAYML', language: 'ja',
+  expect(Object.fromEntries(new URL(url, 'http://localhost').searchParams)).toEqual({
+    limit: '32', sort: 'recommended', videoModel: 'VEO3.1I2VFAST',
   });
   const submission = deferred();
   axios.post.mockReturnValueOnce(submission.promise);

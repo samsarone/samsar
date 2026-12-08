@@ -23,7 +23,7 @@ export async function processImgToVidGPT(userId, payload) {
 
   await getDBConnectionString();
   let { prompt, sessionID,
-    aspectRatio,videoGenerationModel = 'RUNWAYML',
+    aspectRatio,videoGenerationModel = 'HAPPYWANI2V',
     imageModel = 'FLUX1.1PRO', musicProvider = 'CASSETTEAI',
     duration = 10, modelSubType,
     startImage,

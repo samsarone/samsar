@@ -2,10 +2,10 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 vi.hoisted(() => { vi.stubEnv('VITE_PROCESSOR_API', 'https://processor.example'); });
-const boundary = vi.hoisted(() => ({ frame: null, editor: null, playback: null }));
-const mock = vi.hoisted(() => ({ sessionId: 'project', auth: { user: { _id: 'owner' } }, navigate: vi.fn(), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() }, headers: { headers: { Authorization: 'test' } } }));
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
-vi.mock('react-router-dom', async (importOriginal) => ({ ...await importOriginal(), useParams: () => ({ id: mock.sessionId }), useNavigate: () => mock.navigate, useLocation: () => ({ pathname: `/video/${mock.sessionId}`, search: '' }) }));
+const boundary = vi.hoisted(() => ({ frame: null, editor: null, playback: null, assistant: null }));
+const mock = vi.hoisted(() => ({ sessionId: 'project', editableShareToken: null, auth: { user: { _id: 'owner' } }, navigate: vi.fn(), toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() }, headers: { headers: { Authorization: 'test' } } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), interceptors: { request: { use: vi.fn(), eject: vi.fn() } } } }));
+vi.mock('react-router-dom', async (importOriginal) => ({ ...await importOriginal(), useParams: () => ({ id: mock.sessionId, editableShareToken: mock.editableShareToken }), useNavigate: () => mock.navigate, useLocation: () => ({ pathname: `/video/${mock.sessionId}`, search: '' }) }));
 vi.mock('../../src/utils/web.jsx', () => ({ getHeaders: () => mock.headers }));
 vi.mock('../../src/contexts/UserContext.jsx', () => ({ useUser: () => mock.auth }));
 vi.mock('../../src/components/common/CommonContainer.tsx', () => ({ default: p => <div>{p.children}</div> }));
@@ -13,7 +13,7 @@ vi.mock('../../src/components/video/toolbars/frame_toolbar/index.jsx', () => ({ 
 vi.mock('../../src/components/video/toolbars/frame_toolbar/FrameToolbarHorizontal.jsx', () => ({ default: () => null }));
 vi.mock('../../src/components/video/VideoEditorContainer.jsx', () => ({ default: p => { boundary.editor = p; return null; } }));
 vi.mock('../../src/components/video/PreviewPlaybackController.jsx', () => ({ default: p => { boundary.playback = p; return null; } }));
-vi.mock('../../src/components/assistant/AssistantHome.jsx', () => ({ default: () => null }));
+vi.mock('../../src/components/assistant/AssistantHome.jsx', () => ({ default: props => { boundary.assistant = props; return null; } }));
 vi.mock('../../src/components/video/workers/imagePreloaderWorkerSingleton.jsx', () => ({ getImagePreloaderWorker: () => ({ postMessage() {} }) }));
 vi.mock('react-toastify', () => ({ toast: mock.toast, ToastContainer: () => null }));
 import VideoHome from '../../src/components/video/VideoHome.jsx';
@@ -24,6 +24,8 @@ const initial = () => ({ _id: 'project', framesPerSecond: 24, totalDuration: 4, 
 beforeEach(() => {
   boundary.frame = boundary.editor = null;
   mock.sessionId = 'project';
+  mock.editableShareToken = null;
+  boundary.assistant = null;
   mock.auth = { user: { _id: 'owner' } };
   mock.headers = { headers: { Authorization: 'test' } };
   axios.get.mockReset().mockResolvedValue({ data: initial() });
@@ -85,4 +87,33 @@ it('ignores a previous session response after a different project is selected', 
   await waitFor(() => expect(boundary.editor?.videoSessionDetails?._id).toBe('selected'));
   await act(async () => resolveOld({ data: initial() }));
   expect(boundary.editor.videoSessionDetails._id).toBe('selected');
+});
+
+it('loads only the current Studio conversation on direct and editable-share navigation', async () => {
+  const first = { ...initial(), sessionMessages: [{ id: 'old', role: 'assistant', content: 'First reply' }] };
+  axios.get.mockResolvedValueOnce({ data: first });
+  const view = () => <NavCanvasControlProvider><VideoHome /></NavCanvasControlProvider>;
+  const { rerender } = render(view());
+  await waitFor(() => expect(boundary.assistant?.sessionMessages).toEqual(first.sessionMessages));
+  const firstVisit = boundary.assistant;
+  act(() => firstVisit.onAssistantQueryGeneratingChange(true));
+
+  mock.sessionId = undefined;
+  mock.editableShareToken = 'second-project-share';
+  const second = { ...initial(), _id: 'second-project', sessionMessages: [{ id: 'new', role: 'assistant', content: 'Second reply' }] };
+  axios.get.mockResolvedValueOnce({ data: second });
+  rerender(view());
+  await waitFor(() => expect(boundary.assistant?.sessionId).toBe(second._id));
+  expect(boundary.assistant.sessionMessages).toEqual(second.sessionMessages);
+  expect(boundary.assistant.isAssistantQueryGenerating).toBe(false);
+  act(() => firstVisit.onSessionMessagesChange(first.sessionMessages));
+  expect(boundary.assistant.sessionMessages).toEqual(second.sessionMessages);
+
+  mock.sessionId = 'project';
+  mock.editableShareToken = null;
+  axios.get.mockResolvedValueOnce({ data: first });
+  rerender(view());
+  await waitFor(() => expect(boundary.assistant?.sessionMessages).toEqual(first.sessionMessages));
+  act(() => firstVisit.onSessionMessagesChange([]));
+  expect(boundary.assistant.sessionMessages).toEqual(first.sessionMessages);
 });

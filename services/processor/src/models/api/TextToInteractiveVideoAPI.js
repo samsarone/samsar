@@ -486,7 +486,7 @@ export async function createTextToInteractiveVideoDraftSession({
     inferenceModel: getDefaultBranchedInferenceModel(),
     effort: INFERENCE_REASONING_EFFORTS.Inference,
     imageModel: 'NANOBANANAPRO',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
     numLevels: 2,
     aspectRatio: DEFAULT_BRANCHED_VIDEO_ASPECT_RATIO,
   };

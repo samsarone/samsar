@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { recoverAudioProviderNetworkError } from './utils/AudioNetworkRecovery.js';
 import { createNetworkOutageCircuit } from './utils/NetworkOutagePolicy.js';
 
-function workerFixture(dispatch) {
+function workerFixture(dispatch, sessions = null) {
   const request = { _id: 'request', sessionId: 'session', audioLayerId: 'audio',
     generationType: 'speech', status: 'INIT', rowLocked: false };
   const session = { isExpressGeneration: true, expressGenerationPending: true,
@@ -15,7 +15,8 @@ function workerFixture(dispatch) {
     (query.rowLocked === undefined || query.rowLocked === request.rowLocked) &&
     (query.status === undefined || query.status === request.status);
   const Model = {
-    find: query => ({ limit: async () => query.status.$in.includes(request.status) && !request.rowLocked ? [structuredClone(request)] : [] }),
+    find: query => ({ limit: async () => query.status.$in.includes(request.status) && !request.rowLocked &&
+      !(query.pipelineType?.$ne && query.pipelineType.$ne === request.pipelineType) ? [structuredClone(request)] : [] }),
     findById: async () => structuredClone(request),
     updateMany: async filter => { staleUnlockFilters.push(filter); },
     findOneAndUpdate: async (query, update) => {
@@ -35,9 +36,10 @@ function workerFixture(dispatch) {
   const body = source.slice(source.indexOf('async function checkForPendingRequestsAndGenerate()'), source.indexOf('// ES Module equivalent'));
   const run = vm.runInNewContext(`${body};checkForPendingRequestsAndGenerate`, {
     Date, console: { error() {} }, MAX_CONCURRENT_REQUESTS: 3,
-    getDBConnectionString: async () => {}, AudioGeneration: Model,
+    getDBConnectionString: async () => {}, AudioGeneration: Model, musicVideoSessions: () => sessions,
     recoverExpiredAudioSubmissions: async () => {}, canDispatchAudioRequest: async () => true,
     networkOutageCircuit: createNetworkOutageCircuit(),
+    dispatchAndProcessMusicRequest: payload => dispatch(payload, request),
     dispatchSpeechRequest: payload => dispatch(payload, request),
     recoverAudioProviderNetworkError: (payload, error, options) => recoverAudioProviderNetworkError(payload, error,
       { ...options, AudioModel: Model, SessionModel }),
@@ -96,4 +98,20 @@ test('each accepted PENDING claim renews its lease without replacing the provide
   assert.equal(f.request.apiRequestId, 'accepted');
   assert.equal(f.staleUnlockFilters[0].$or[0].providerSubmissionLeaseExpiresAt, null);
   assert.equal(f.staleUnlockFilters[0].$or[1].status, 'PENDING');
+});
+
+test('only workers with the private package claim a music-video queue item', async () => {
+  const standalone = workerFixture(() => assert.fail('community worker claimed the private generation'));
+  Object.assign(standalone.request, { generationType: 'music', pipelineType: 'T2MV' });
+  await standalone.run();
+  assert.equal(standalone.request.providerSubmissionStartedAt, undefined);
+  let polls = 0;
+  const production = workerFixture(async (payload, request) => {
+    assert.equal(payload.generationId, 'fixture-provider-id');
+    polls++;
+    request.status = 'COMPLETED';
+  }, { recover: async () => {} });
+  Object.assign(production.request, { generationType: 'music', pipelineType: 'T2MV', status: 'PENDING', generationId: 'fixture-provider-id' });
+  await production.run();
+  assert.equal(polls, 1);
 });

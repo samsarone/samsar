@@ -17,7 +17,8 @@ export default function GuidedHelpLayer({ pathname, user, seen, replay, markSeen
   const [ready, setReady] = useState(false);
   const [pinned, setPinned] = useState(null);
   const [rejection, setRejection] = useState(null);
-  const assistant = surface.targets.get('assistant-launcher');
+  const steps = useMemo(() => stepsFor(pathname, user), [pathname, user]);
+  const assistant = steps.length ? surface.targets.get('assistant-launcher') : null;
   const { offer, markShown, dismiss } = useAssistantSuggestion(assistant ? user?._id || 'guest' : null, {
     allowFirstUse: pathname === '/create', replay,
   });
@@ -38,7 +39,6 @@ export default function GuidedHelpLayer({ pathname, user, seen, replay, markSeen
     return () => { unsubscribe(); clearTimeout(timer); };
   }, [user?._id, user?.generationCredits, pathname]);
 
-  const steps = useMemo(() => stepsFor(pathname, user), [pathname, user]);
   const available = steps.filter(({ target }) =>
     surface.targets.has(target) && (target === pinned || !seen.includes(target))
   );

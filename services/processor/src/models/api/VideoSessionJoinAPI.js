@@ -1,3 +1,4 @@
+import { cloneVideoSessionData } from './cloneVideoSessionData.js';
 import { clearInheritedProviderNetworkFailure } from '../../utils/ProviderNetworkState.js';
 import { getLayerFrameRange, secondsToFrameCount } from '../../utils/FrameClock.js';
 import { Types } from 'mongoose';
@@ -1156,12 +1157,8 @@ export async function joinVideoSessionsAndQueueGeneration(userId, payload = {}) 
   });
 
   const baseSession = sessionDataList[0] || {};
-  const clonedSession = JSON.parse(JSON.stringify(baseSession));
+  const clonedSession = cloneVideoSessionData(baseSession);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
 
   clonedSession.layers = joinedResult.layers;
   clonedSession.audioLayers = joinedResult.audioLayers;

@@ -68,7 +68,6 @@ export default function ForgotPassword() {
         <div className="form-group">
           <label htmlFor="recovery-email" className="text-xs text-left font-bold pl-1">{copy.emailLabel}</label>
           <input
-            data-help-target="recover-email"
             id="recovery-email"
             required
             autoComplete="email"

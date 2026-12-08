@@ -1,3 +1,4 @@
+import { cloneVideoSessionData } from './cloneVideoSessionData.js';
 import path from 'path';
 import fs from 'fs';
 import fsExtra from 'fs-extra';
@@ -1301,15 +1302,8 @@ async function queueOutroImageAndRender(userId, payload = {}, options = {}) {
       pendingLayerIds: pendingSourceLayerIds,
     });
 
-  // NOTE: Do not use structuredClone here - it can serialize BSON ObjectIds into
-  // `{ buffer: Uint8Array(...) }` shapes which Mongoose cannot cast back when saving.
-  // JSON serialization converts ObjectIds to hex strings which Mongoose can cast.
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   rewriteSessionAssetReferences(clonedSession, oldSessionId, newSessionId);
@@ -1321,7 +1315,6 @@ async function queueOutroImageAndRender(userId, payload = {}, options = {}) {
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   // Don't let the express listener pick this session up until we've ensured all
@@ -2103,9 +2096,6 @@ function compactSessionForPostProcessingRender(clonedSession, pendingLayerIndexe
   if (Array.isArray(clonedSession?.timelineHints)) {
     clonedSession.timelineHints = [];
   }
-  if (Array.isArray(clonedSession?.sessionMessages)) {
-    clonedSession.sessionMessages = [];
-  }
 
   const hasPendingFrameLayers = normalizedPendingLayerIndexes.length > 0;
   clonedSession.frameGenerationPending = hasPendingFrameLayers;
@@ -2380,12 +2370,8 @@ async function queueFooterImageAndRender(userId, payload = {}, options = {}) {
       includeFooterAssets: true,
     });
 
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   rewriteSessionAssetReferences(clonedSession, oldSessionId, newSessionId);
@@ -2397,7 +2383,6 @@ async function queueFooterImageAndRender(userId, payload = {}, options = {}) {
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   clonedSession.expressGenerationPending = false;

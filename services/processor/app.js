@@ -22,6 +22,7 @@ import adminUsersRouter from './src/routes/admin/users.js';
 import adminEmailRouter from './src/routes/admin/email.js';
 import contentRouter from './src/routes/content.js';
 import videApiRouter from './src/routes/api/video.js';
+import musicVideoRouter from './src/routes/api/music-video.js';
 import chatApiRouter from './src/routes/api/chat.js';
 import assistantApiRouter from './src/routes/api/assistant.js';
 import imageApiRouter from './src/routes/api/image.js';
@@ -296,6 +297,7 @@ app.use('/admin/email', adminEmailRouter);
 app.use('/admaker', adMakerRouter);
 
 app.use('/v1/video', videApiRouter);
+app.use('/v1/music-video', musicVideoRouter);
 app.use('/v1/chat', chatApiRouter);
 app.use('/v1/assistant', assistantApiRouter);
 app.use('/v1/image', imageApiRouter);

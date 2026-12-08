@@ -85,7 +85,7 @@ test('supported models exposes additive branched metadata without narrowing prod
     new Set(production.body.VIDEO_MODELS
       .filter((model) => model.isBranchedVideoModel)
       .map((model) => model.value)),
-    new Set(['COSMOS3SUPERI2V', 'VEO3.1I2V', 'VEO3.1I2VFAST', 'SEEDANCE2.0I2V']),
+    new Set(['HAPPYWANI2V', 'VEO3.1I2V', 'VEO3.1I2VFAST', 'SEEDANCE2.0I2V']),
   );
   assert.equal(
     production.body.IMAGE_MODELS.every(
@@ -198,6 +198,6 @@ test('standalone supported models derives branched options from raw provider cre
     standalone.body.VIDEO_MODELS
       .filter((model) => model.isBranchedVideoModel)
       .map((model) => model.value),
-    ['SEEDANCE2.0I2V'],
+    ['SEEDANCE2.0I2V', 'HAPPYWANI2V'],
   );
 });

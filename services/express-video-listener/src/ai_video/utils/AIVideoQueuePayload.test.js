@@ -224,3 +224,13 @@ test('queue payload preserves the original model for standalone provider routing
   assert.equal(queuePayload.model, 'SAMSAR_EXTERNAL_VIDEO');
   assert.equal(queuePayload.originalVideoModel, 'SEEDANCE2.0I2V');
 });
+
+test('HappyWan seeds the production queue with Alibaba and leaves sandbox adapter selection to the worker', () => {
+  const payload = { model: 'HAPPYWANI2V', duration: 9 };
+  const hosted = buildRetryableImageToVideoQueuePayload(payload, {}, { SAMSAR_DEPLOYMENT_EDITION: 'production' });
+  assert.equal(hosted.model, payload.model);
+  assert.equal(hosted.duration, 9);
+  assert.equal(hosted.dockerVideoProvider, 'alibabaCloud');
+  const standalone = buildRetryableImageToVideoQueuePayload(payload, {}, { SAMSAR_DEPLOYMENT_EDITION: 'standalone' });
+  assert.equal(standalone.dockerVideoProvider, undefined);
+});

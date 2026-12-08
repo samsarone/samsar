@@ -1,3 +1,4 @@
+import { hashAPIKey } from '../../utils/ApiKeyUtils.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
@@ -87,9 +88,9 @@ function installPersistence(t) {
 
   const users = new Map([
     [ids.parent, { _id: ids.parent, isAdminUser: false, generationCredits: 100,
-      userApiKeys: [{ apiKey: credentials.parentApiKey }] }],
+      userApiKeys: [{ apiKeyHash: hashAPIKey(credentials.parentApiKey) }] }],
     [ids.admin, { _id: ids.admin, isAdminUser: true, generationCredits: 200,
-      userApiKeys: [{ apiKey: credentials.adminApiKey }] }],
+      userApiKeys: [{ apiKeyHash: hashAPIKey(credentials.adminApiKey) }] }],
     [ids.otherParent, { _id: ids.otherParent, isAdminUser: false, generationCredits: 300 }],
   ]);
   const externalUsers = new Map([
@@ -135,7 +136,7 @@ function installPersistence(t) {
     filter._id
       ? users.get(String(filter._id)) ?? null
       : [...users.values()].find((user) => user.userApiKeys?.some(
-        (key) => key.apiKey === filter['userApiKeys.apiKey'],
+        (key) => key.apiKeyHash === filter['userApiKeys.apiKeyHash'],
       )) ?? null,
   ));
   t.mock.method(User, 'findById', (id) => queryResult(users.get(String(id)) ?? null));

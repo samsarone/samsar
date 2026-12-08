@@ -14,6 +14,7 @@ export default function PublishOptionsDialog(props) {
     onSubmit,
     onClose,
     extraProps,
+    metadataUrl,
     publishDraft,
     onDraftChange,
     isRepublish = false,
@@ -33,7 +34,7 @@ export default function PublishOptionsDialog(props) {
       const payload = { sessionId: sessionId };
       const headers = getHeaders();
       const resData = await axios.post(
-        `${PROCESSOR_API_URL}/video_sessions/generate_meta`,
+        metadataUrl ?? `${PROCESSOR_API_URL}/video_sessions/generate_meta`,
         payload,
         headers
       );

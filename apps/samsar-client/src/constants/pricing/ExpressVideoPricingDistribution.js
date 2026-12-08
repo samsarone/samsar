@@ -29,6 +29,7 @@ export const EXPRESS_VIDEO_CREDITS_PER_SECOND_BY_MODEL = Object.freeze({
   // Historical session aliases retain their fixed workflow rate.
   KLINGIMGTOVID3PRO: 36,
   KLINGIMGTOVIDTURBO: 36,
+  HAPPYWANI2V: 36,
   HAPPYHORSEI2V: 36,
   RUNWAYML: 30,
 });

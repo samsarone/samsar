@@ -526,19 +526,19 @@ export async function extractAudio(videoPath, outputPath, framesPerSecond = 24) 
   });
 }
 
-export async function prepareTimelineDerivative(videoPath, requiredFrameCount, framesPerSecond) {
+export async function prepareTimelineDerivative(videoPath, requiredFrameCount, framesPerSecond, { keepAudio = true } = {}) {
   const timeline = await getVideoTimeline(videoPath, framesPerSecond);
   if (timeline.frameCount < requiredFrameCount) {
     throw Object.assign(new Error(`Incomplete derivative: expected ${requiredFrameCount} frames, received ${timeline.frameCount}.`),
       { code: 'VIDEO_FRAME_BUDGET_MISMATCH' });
   }
-  if (timeline.frameCount > requiredFrameCount) {
-    await clipVideoToDuration(videoPath, requiredFrameCount / framesPerSecond, framesPerSecond);
+  if (timeline.frameCount > requiredFrameCount || (!keepAudio && timeline.hasAudio)) {
+    await clipVideoToDuration(videoPath, requiredFrameCount / framesPerSecond, framesPerSecond, { keepAudio });
   }
 }
 
 /** Trim on decoded frame boundaries, verifying the result before replacing input. */
-export async function clipVideoToDuration(inputPath, targetDuration, framesPerSecond = 24) {
+export async function clipVideoToDuration(inputPath, targetDuration, framesPerSecond = 24, { keepAudio = true } = {}) {
   if (!fs.existsSync(inputPath)) throw new Error(`clipVideoToDuration: ${inputPath} does not exist`);
   const count = secondsToFrameCount(targetDuration, framesPerSecond);
   if (count < 1) throw new Error('Trim requires at least one video frame.');
@@ -558,7 +558,7 @@ export async function clipVideoToDuration(inputPath, targetDuration, framesPerSe
         .videoCodec(isWebm ? 'libvpx-vp9' : 'libx264')
         .outputOptions(['-pix_fmt', 'yuv420p', '-fps_mode', 'passthrough',
           '-threads', threadCount, '-filter_complex_threads', threadCount]).duration(duration);
-      if (timeline.hasAudio) {
+      if (timeline.hasAudio && keepAudio) {
         // A shared graph keeps A/V scheduling on one clock. Independent simple
         // filters can deadlock when both streams are rebased and trimmed.
         command.complexFilter([

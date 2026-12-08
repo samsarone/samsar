@@ -80,6 +80,23 @@ test('factories and embedded definitions use the Mongoose peer of the consuming 
 
 test('queue factories preserve writer defaults, TTL policy, and fields owned by another service', () => {
   const from = (service, name) => getModel(mongoose.createConnection(), name, { service });
+  for (const service of ['processor', 'audio-generator', 'express-video-listener']) {
+    const Audio = from(service, 'AudioGeneration');
+    assert.equal(Audio.hydrate({}).pipelineType, undefined);
+    assert.equal(Audio.hydrate({}).requestDuration, undefined);
+    assert.equal(Audio.hydrate({ requestDuration: '60', duration: 59.8715 }).requestDuration, 60);
+    assert.equal(Audio.hydrate({ pipelineType: 'T2MV' }).pipelineType, 'T2MV');
+    assert.ok(new Audio({ pipelineType: 'unknown' }).validateSync()?.errors.pipelineType);
+  }
+  for (const service of ['processor', 'generator', 'express-video-listener']) {
+    const Image = from(service, 'ImageGeneration');
+    const id = new mongoose.Types.ObjectId();
+    assert.equal(Image.hydrate({}).pipelineType, undefined);
+    const scene = new Image({ pipelineType: 'T2MV', musicVideoSessionId: String(id), sceneIndex: 0 });
+    assert.equal(scene.musicVideoSessionId.equals(id), true);
+    assert.equal(scene.validateSync(), undefined);
+    assert.ok(new Image({ pipelineType: 'unknown', sceneIndex: -1 }).validateSync()?.errors.sceneIndex);
+  }
   const processorImage = from('processor', 'ImageGeneration');
   const expressImage = from('express-video-listener', 'ImageGeneration');
   assert.ok(new processorImage().expireAt instanceof Date);

@@ -353,11 +353,11 @@ const CAPABILITY_FAMILIES = {
     providerKeys: ['fal', 'samsar'],
     modelKeys: ['COSMOS3SUPERI2V'],
   },
-  happyHorse: {
-    key: 'happyHorse',
-    label: 'Happy Horse',
-    providerKeys: ['alibabaCloud', 'fal', 'gmicloud', 'samsar'],
-    modelKeys: ['HAPPYHORSEI2V'],
+  happyWan: {
+    key: 'happyWan',
+    label: 'HappyWan',
+    providerKeys: ['alibabaCloud', 'fal'],
+    modelKeys: ['HAPPYWANI2V'],
   },
   runway: {
     key: 'runway',
@@ -520,7 +520,7 @@ const SETUP_SERVICE_CATALOG = [
       CAPABILITY_FAMILIES.cosmos,
       CAPABILITY_FAMILIES.seedance,
       CAPABILITY_FAMILIES.kling,
-      CAPABILITY_FAMILIES.happyHorse,
+      CAPABILITY_FAMILIES.happyWan,
     ],
   },
   {

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import OpenAI from 'openai';
 import { getDBConnectionString } from '../DBString.js';
 import { Publication } from '../../schema/Publication.js';
+import { isPublicPublicationMediaUrl } from '../AWS.js';
 import {
   ensureGalleryIndexes,
   getGalleryModels,
@@ -38,7 +39,7 @@ const GALLERY_EMBEDDING_REFRESH_MS = GALLERY_PUBLICATION_EMBEDDING_MAX_AGE_MS;
 const GALLERY_PUBLICATION_EMBEDDING_LEASE_MS = 10 * 60 * 1000;
 const GALLERY_SYNC_LEASE_MS = 30 * 60 * 1000;
 const GALLERY_RECOMMENDATION_CACHE_TTL_MS = 60 * 60 * 1000;
-const GALLERY_RECOMMENDATION_CACHE_VERSION = 'gallery-recommendations-v1';
+const GALLERY_RECOMMENDATION_CACHE_VERSION = 'gallery-recommendations-v2';
 const recommendationInFlight = new Map();
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || '' });
@@ -801,32 +802,30 @@ function cosineSimilarity(left, right) {
   return leftNorm && rightNorm ? dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm)) : 0;
 }
 
+const galleryResultFields = {
+  publicationId: 1,
+  sessionId: 1,
+  videoUrl: 1,
+  posterUrl: 1,
+  title: 1,
+  description: 1,
+  originalPrompt: 1,
+  creatorHandle: 1,
+  createdBy: 1,
+  tags: 1,
+  categories: 1,
+  topics: 1,
+  aspectRatio: 1,
+  format: 1,
+  metrics: 1,
+  popularityScore: 1,
+  trendingScore: 1,
+  qualityScore: 1,
+  sourceCreatedAt: 1,
+};
+
 async function vectorCandidates(queryVector, limit) {
   const { GalleryPublication } = await getGalleryModels();
-  const projection = {
-    publicationId: 1,
-    sessionId: 1,
-    videoUrl: 1,
-    posterUrl: 1,
-    title: 1,
-    description: 1,
-    originalPrompt: 1,
-    creatorHandle: 1,
-    createdBy: 1,
-    tags: 1,
-    categories: 1,
-    topics: 1,
-    classification: 1,
-    aspectRatio: 1,
-    format: 1,
-    contentLanguage: 1,
-    metrics: 1,
-    popularityScore: 1,
-    trendingScore: 1,
-    qualityScore: 1,
-    sourceCreatedAt: 1,
-    embedding: 1,
-  };
 
   try {
     return await GalleryPublication.aggregate([
@@ -840,7 +839,7 @@ async function vectorCandidates(queryVector, limit) {
           },
         },
       },
-      { $project: { ...projection, similarityScore: { $meta: 'searchScore' } } },
+      { $project: { ...galleryResultFields, similarityScore: { $meta: 'searchScore' } } },
     ]);
   } catch (cosmosError) {
     try {
@@ -855,12 +854,12 @@ async function vectorCandidates(queryVector, limit) {
             filter: { available: true },
           },
         },
-        { $project: { ...projection, similarityScore: { $meta: 'vectorSearchScore' } } },
+        { $project: { ...galleryResultFields, similarityScore: { $meta: 'vectorSearchScore' } } },
       ]);
     } catch (vectorError) {
       const records = await GalleryPublication.find(
         { available: true, 'embedding.0': { $exists: true } },
-        projection,
+        { ...galleryResultFields, embedding: 1 },
       )
         .limit(2000)
         .lean();
@@ -1021,6 +1020,36 @@ function weightedAverageVectors(weightedVectors) {
   return totalWeight > 0 ? result.map((value) => value / totalWeight) : null;
 }
 
+export function rankGalleryRecommendations(candidates, { now, recentlyWatched, limit }) {
+  const ranked = candidates.map((record) => {
+    const publishedAt = safeDate(record.sourceCreatedAt)?.getTime()
+      ?? (/^[a-f\d]{24}$/i.test(record.publicationId) ? parseInt(record.publicationId.slice(0, 8), 16) * 1000 : 0);
+    const ageDays = Math.max(0, (now - publishedAt) / 86_400_000);
+    const freshness = 2 ** (-ageDays / 14);
+    const engagement = 1 - Math.exp(-Math.max(0, record.popularityScore || 0));
+    const quality = clamp(record.qualityScore, 0, 1);
+    const score = 0.55 * clamp(record.similarityScore, 0, 1) + 0.25 * freshness
+      + 0.13 * engagement + 0.07 * quality - (recentlyWatched.has(record.publicationId) ? 0.2 : 0);
+    return { record, score, publishedAt };
+  }).sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt
+    || b.record.publicationId.localeCompare(a.record.publicationId));
+
+  // Give the leading half of the page creator variety, then fill every
+  // remaining slot in score order, including clips deferred from the lead.
+  const lead = [];
+  const creatorCounts = new Map();
+  for (const item of ranked) {
+    const creator = item.record.createdBy || normalizeString(item.record.creatorHandle).toLowerCase();
+    const count = creatorCounts.get(creator) || 0;
+    if (creator && count >= 2) continue;
+    lead.push(item);
+    creatorCounts.set(creator, count + 1);
+    if (lead.length >= Math.ceil(limit / 2)) break;
+  }
+  const selected = new Set(lead);
+  return lead.concat(ranked.filter(item => !selected.has(item))).slice(0, limit);
+}
+
 async function computeGalleryRecommendations({
   viewerId = null,
   publicationId = null,
@@ -1033,15 +1062,15 @@ async function computeGalleryRecommendations({
   const { GalleryPublication, GalleryWatchHistory } = await getGalleryModels();
   await ensureGalleryIndexes();
 
-  const current = publicationId
-    ? await GalleryPublication.findOne({ publicationId, available: true }).lean()
-    : null;
-  const histories = viewerId
-    ? await GalleryWatchHistory.find({ viewerId })
-        .sort({ lastViewedAt: -1 })
-        .limit(40)
-        .lean()
-    : [];
+  const [current, histories] = await Promise.all([
+    publicationId
+      ? GalleryPublication.findOne({ publicationId, available: true }, { embedding: 1 }).lean()
+      : null,
+    viewerId
+      ? GalleryWatchHistory.find({ viewerId }, { publicationId: 1, lastViewedAt: 1, completionRate: 1 })
+          .sort({ lastViewedAt: -1 }).limit(40).lean()
+      : [],
+  ]);
   const watchedIds = histories.map((history) => history.publicationId);
   const watchedRecords = watchedIds.length
     ? await GalleryPublication.find(
@@ -1071,79 +1100,29 @@ async function computeGalleryRecommendations({
       : []),
   ]);
 
-  let candidates = recommendationVector
-    ? await vectorCandidates(recommendationVector, resolvedLimit * 8)
-    : await GalleryPublication.find({ available: true })
-        .sort({ trendingScore: -1, popularityScore: -1 })
-        .limit(resolvedLimit * 8)
-        .lean();
-  const excluded = new Set([
-    ...excludeIds.filter((id) => typeof id === 'string'),
-    ...(publicationId ? [publicationId] : []),
+  const excluded = new Set([...excludeIds, ...(publicationId ? [publicationId] : [])]);
+  const filter = {
+    available: true,
+    ...(normalizedFormat ? { format: normalizedFormat } : {}),
+    ...(excluded.size ? { publicationId: { $nin: [...excluded] } } : {}),
+  };
+  // Publication IDs are the source ObjectIds. Read both ends of discovery
+  // through existing indexes so a zero-view release can enter the pool.
+  const [semantic, recent, popular] = await Promise.all([
+    recommendationVector ? vectorCandidates(recommendationVector, resolvedLimit * 6) : [],
+    GalleryPublication.find(filter, galleryResultFields).sort({ publicationId: -1 }).limit(resolvedLimit * 2).lean(),
+    GalleryPublication.find(filter, galleryResultFields).sort({ popularityScore: -1 }).limit(resolvedLimit * 2).lean(),
   ]);
-  const recentlyWatched = new Set(histories.slice(0, 12).map((history) => history.publicationId));
-  candidates = candidates.filter(
-    (record) =>
-      record?.publicationId &&
-      !excluded.has(record.publicationId) &&
-      (!normalizedFormat || record.format === normalizedFormat),
-  );
-  let usedPopularityFallback = !recommendationVector;
-  if (candidates.length < resolvedLimit) {
-    const existingCandidateIds = new Set(candidates.map((record) => record.publicationId));
-    const popularCandidates = await GalleryPublication.find({
-      available: true,
-      ...(normalizedFormat ? { format: normalizedFormat } : {}),
-    })
-      .sort({ trendingScore: -1, popularityScore: -1, sourceCreatedAt: -1 })
-      .limit(Math.max(resolvedLimit * 16, 100))
-      .lean();
-
-    const fallbackCandidates = popularCandidates.filter(
-      (record) =>
-        record?.publicationId &&
-        !excluded.has(record.publicationId) &&
-        !existingCandidateIds.has(record.publicationId),
-    );
-    if (fallbackCandidates.length > 0) {
-      usedPopularityFallback = true;
-      candidates = [
-        ...candidates,
-        ...fallbackCandidates.slice(0, Math.max(0, resolvedLimit * 8 - candidates.length)),
-      ];
+  const candidates = new Map();
+  for (const record of [...recent, ...popular, ...semantic]) {
+    if (!excluded.has(record.publicationId) && (!normalizedFormat || record.format === normalizedFormat)) {
+      candidates.set(record.publicationId, record);
     }
   }
-  const maxPopularity = Math.max(1, ...candidates.map((record) => record.popularityScore || 0));
-  const maxTrending = Math.max(1, ...candidates.map((record) => record.trendingScore || 0));
-  const creatorCounts = new Map();
-  const ranked = candidates
-    .map((record) => {
-      const semantic = clamp(record.similarityScore, 0, 1);
-      const popularity = normalizeRelativeScore(record.popularityScore || 0, maxPopularity);
-      const trending = normalizeRelativeScore(record.trendingScore || 0, maxTrending);
-      const quality = clamp(record.qualityScore, 0, 1);
-      const watchedPenalty = recentlyWatched.has(record.publicationId) ? 0.2 : 0;
-      return {
-        record,
-        score: semantic * 0.66 + popularity * 0.14 + trending * 0.12 + quality * 0.08 - watchedPenalty,
-      };
-    })
-    .sort((left, right) => right.score - left.score);
-  const diversified = [];
-  for (const candidate of ranked) {
-    const creator = normalizeString(candidate.record.creatorHandle, 'unknown');
-    const creatorCount = creatorCounts.get(creator) || 0;
-    if (creatorCount >= 2 && diversified.length < resolvedLimit / 2) continue;
-    creatorCounts.set(creator, creatorCount + 1);
-    diversified.push(candidate);
-    if (diversified.length >= resolvedLimit) break;
-  }
-
-  const reason = current && !usedPopularityFallback
-    ? 'similar_to_current'
-    : histories.length > 0
-      ? 'based_on_watch_history'
-      : 'popular_now';
+  const recentlyWatched = new Set(histories.slice(0, 12).map((history) => history.publicationId));
+  const diversified = rankGalleryRecommendations([...candidates.values()], { now, recentlyWatched, limit: resolvedLimit });
+  const reason = current && recommendationVector ? 'similar_to_current'
+    : histories.length ? 'based_on_watch_history' : 'popular_now';
   return {
     items: diversified.map(({ record, score }) => formatGalleryResult(record, score, reason)),
     reason,
@@ -1204,7 +1183,7 @@ async function readCachedGalleryRecommendations(cacheKey) {
   const records = await GalleryPublication.find({
     publicationId: { $in: publicationIds },
     available: true,
-  }).lean();
+  }, galleryResultFields).lean();
   const recordsById = new Map(records.map((record) => [record.publicationId, record]));
   const items = cache.items
     .map((item) => {
@@ -1259,8 +1238,7 @@ async function writeCachedGalleryRecommendations(cacheKey, options, response) {
   }
 }
 
-export async function getGalleryRecommendations(options = {}) {
-  const normalizedOptions = normalizeRecommendationCacheOptions(options);
+async function loadRankedGalleryRecommendations(normalizedOptions) {
   if (!normalizedOptions.publicationId) {
     return computeGalleryRecommendations(normalizedOptions);
   }
@@ -1290,6 +1268,52 @@ export async function getGalleryRecommendations(options = {}) {
   } finally {
     recommendationInFlight.delete(cacheKey);
   }
+}
+
+// Indexes and recommendation caches own rank. Read the final page's public
+// media and counters together so removed videos and stale counts cannot leak
+// through a still-valid cache entry.
+export async function hydrateGalleryRecommendationPage(ranked, format) {
+  if (!ranked.items.length) return ranked;
+  const publications = await Publication.find({
+    _id: { $in: ranked.items.map(item => item.id).filter(id => mongoose.isObjectIdOrHexString(id)) },
+    isHidden: { $ne: true },
+    isDeleted: { $ne: true },
+  }, {
+    videoURL: 1, splashImage: 1, title: 1, description: 1, aspectRatio: 1,
+    creatorHandle: 1, tags: 1, topics: 1, categories: 1, createdAt: 1,
+    'views.total': 1, 'likes.count': 1, shares: 1,
+    commentCount: { $cond: [{ $isArray: '$comments' }, { $size: '$comments' }, 0] },
+  }).lean();
+  const byId = new Map(publications.map(publication => [String(publication._id), publication]));
+  const items = ranked.items.flatMap(item => {
+    const publication = byId.get(item.id);
+    if (!publication || !isPublicPublicationMediaUrl(publication.videoURL)) return [];
+    const aspectRatio = publication.aspectRatio || item.aspectRatio;
+    if (format && normalizeAspectFormat(aspectRatio) !== format) return [];
+    return [{
+      ...item,
+      videoUrl: publication.videoURL,
+      posterUrl: isPublicPublicationMediaUrl(publication.splashImage) ? publication.splashImage : undefined,
+      title: publication.title || 'Untitled Video',
+      description: publication.description || '',
+      creatorHandle: publication.creatorHandle || undefined,
+      createdAt: publication.createdAt || item.createdAt,
+      tags: publication.tags || [], categories: publication.categories || [], topics: publication.topics || [],
+      aspectRatio,
+      stats: {
+        views: publication.views?.total || 0, likes: publication.likes?.count || 0,
+        comments: publication.commentCount || 0, shares: publication.shares || 0,
+      },
+    }];
+  });
+  return { ...ranked, items };
+}
+
+export async function getGalleryRecommendations(options = {}) {
+  const normalized = normalizeRecommendationCacheOptions(options);
+  const ranked = await loadRankedGalleryRecommendations(normalized);
+  return hydrateGalleryRecommendationPage(ranked, normalized.format);
 }
 
 export async function recordGalleryView({
@@ -1322,7 +1346,7 @@ export async function recordGalleryView({
       { $or: [{ isHidden: { $exists: false } }, { isHidden: false }] },
       { $or: [{ isDeleted: { $exists: false } }, { isDeleted: false }] },
     ],
-  }).lean();
+  }, { tags: 1, categories: 1, topics: 1, creatorHandle: 1, aspectRatio: 1 }).lean();
   if (!publication) {
     const error = new Error('Publication not found.');
     error.statusCode = 404;
@@ -1330,108 +1354,123 @@ export async function recordGalleryView({
   }
 
   const now = new Date();
-  const currentHistory = await GalleryWatchHistory.findOne({
-    viewerId: normalizedViewerId,
-    publicationId: normalizedPublicationId,
-  }).lean();
   const normalizedWatchTime = clamp(watchTimeMs, 0, MAX_WATCH_TIME_MS);
   const normalizedDuration = clamp(durationMs, 0, MAX_WATCH_TIME_MS);
-  const completionRate = normalizedDuration > 0
-    ? clamp(normalizedWatchTime / normalizedDuration, 0, 1)
-    : eventType === 'complete'
-      ? 1
-      : 0;
-  const shouldCountView =
-    !currentHistory?.lastCountedAt ||
-    now.getTime() - new Date(currentHistory.lastCountedAt).getTime() >= VIEW_DEDUPE_MS;
-  const isUniqueView = !currentHistory;
-  const previousWatchTime = Math.max(0, Number(currentHistory?.watchTimeMs) || 0);
-  const watchTimeDelta = Math.max(0, normalizedWatchTime - previousWatchTime);
-  const isNewCompletion =
-    completionRate >= 0.9 && (Number(currentHistory?.completionRate) || 0) < 0.9;
-  const tags = normalizeTags(publication.tags);
-  const categories = normalizeStringList(publication.categories, { limit: 3 });
-  const topics = normalizeStringList(publication.topics, { lowercase: true, limit: 8 });
-  const format = normalizeAspectFormat(publication.aspectRatio);
-
-  await GalleryWatchHistory.findOneAndUpdate(
-    { viewerId: normalizedViewerId, publicationId: normalizedPublicationId },
-    {
-      $set: {
-        watchTimeMs: Math.max(previousWatchTime, normalizedWatchTime),
-        durationMs: Math.max(Number(currentHistory?.durationMs) || 0, normalizedDuration),
-        completionRate: Math.max(Number(currentHistory?.completionRate) || 0, completionRate),
-        lastViewedAt: now,
-        tags,
-        categories,
-        topics,
-        creatorHandle: normalizeString(publication.creatorHandle) || null,
-        format,
-        source: normalizeString(source, 'gallery'),
-        metadata: metadata && typeof metadata === 'object' ? metadata : {},
-        ...(shouldCountView ? { lastCountedAt: now } : {}),
-      },
-      $setOnInsert: { firstViewedAt: now },
-      $inc: {
-        viewCount: shouldCountView ? 1 : 0,
-        completedCount: isNewCompletion ? 1 : 0,
-      },
-    },
-    { upsert: true, new: true },
-  );
-
-  const updatedPublication = await Publication.findByIdAndUpdate(
-    normalizedPublicationId,
-    {
-      $inc: {
-        'views.total': shouldCountView ? 1 : 0,
-        'views.unique': isUniqueView ? 1 : 0,
-        'views.completed': isNewCompletion ? 1 : 0,
-        'views.watchTimeMs': watchTimeDelta,
-      },
-      $set: {
-        'views.lastViewedAt': now,
-        'galleryMetadata.lastViewSource': normalizeString(source, 'gallery'),
-        'galleryMetadata.lastViewEvent': normalizeString(eventType, 'view'),
-      },
-    },
-    { new: true },
-  );
-  const totalViews = Math.max(1, Number(updatedPublication?.views?.total) || 1);
-  const averageWatchTimeMs = (Number(updatedPublication?.views?.watchTimeMs) || 0) / totalViews;
-  const averageCompletionRate = normalizedDuration > 0
-    ? clamp(
-        ((Number(updatedPublication?.views?.averageCompletionRate) || 0) * (totalViews - 1) + completionRate) /
-          totalViews,
-        0,
-        1,
-      )
-    : Number(updatedPublication?.views?.averageCompletionRate) || 0;
-  updatedPublication.views.averageWatchTimeMs = averageWatchTimeMs;
-  updatedPublication.views.averageCompletionRate = averageCompletionRate;
+  const completionRate = eventType === 'complete' ? 1
+    : normalizedDuration > 0 ? clamp(normalizedWatchTime / normalizedDuration, 0, 1) : 0;
+  const identity = { viewerId: normalizedViewerId, publicationId: normalizedPublicationId };
+  const expiredBefore = new Date(now.getTime() - VIEW_DEDUPE_MS);
+  const newWindow = { $lte: [{ $ifNull: ['$lastCountedAt', new Date(0)] }, expiredBefore] };
+  const priorPeak = (field) => ({ $cond: [newWindow, 0, { $ifNull: [field, 0] }] });
+  const updateHistory = [{ $set: {
+    createdAt: { $ifNull: ['$createdAt', now] },
+    firstViewedAt: { $ifNull: ['$firstViewedAt', now] },
+    lastViewedAt: { $max: ['$lastViewedAt', now] },
+    lastCountedAt: { $cond: [newWindow, now, '$lastCountedAt'] },
+    viewCount: { $add: [{ $ifNull: ['$viewCount', 0] }, { $cond: [newWindow, 1, 0] }] },
+    watchTimeMs: { $max: [priorPeak('$watchTimeMs'), normalizedWatchTime] },
+    durationMs: { $max: [priorPeak('$durationMs'), normalizedDuration] },
+    completionRate: { $max: [priorPeak('$completionRate'), completionRate] },
+    completedCount: { $add: [{ $ifNull: ['$completedCount', 0] }, {
+      $cond: [{ $and: [completionRate >= 0.9, { $lt: [priorPeak('$completionRate'), 0.9] }] }, 1, 0],
+    }] },
+    tags: { $literal: normalizeTags(publication.tags) },
+    categories: { $literal: normalizeStringList(publication.categories, { limit: 3 }) },
+    topics: { $literal: normalizeStringList(publication.topics, { lowercase: true, limit: 8 }) },
+    creatorHandle: { $literal: normalizeString(publication.creatorHandle) || null },
+    format: normalizeAspectFormat(publication.aspectRatio),
+    source: { $literal: normalizeString(source, 'gallery') },
+    metadata: { $literal: metadata && typeof metadata === 'object' ? metadata : {} },
+  } }];
+  // The pre-image belongs to this exact atomic update, including when progress
+  // arrives before play or two tabs start the same publication together.
+  const applyEvent = async (session = null, upsert = true) => {
+    const previous = await GalleryWatchHistory.findOneAndUpdate(identity, [...updateHistory], {
+      upsert, new: false, session,
+    }).lean();
+    const shouldCountView = !previous?.lastCountedAt || new Date(previous.lastCountedAt) <= expiredBefore;
+    const isUniqueView = !previous;
+    const previousWatchTime = shouldCountView ? 0 : Number(previous.watchTimeMs) || 0;
+    const previousCompletion = shouldCountView ? 0 : Number(previous.completionRate) || 0;
+    const isNewCompletion = completionRate >= 0.9 && previousCompletion < 0.9;
+    const watchTimeDelta = Math.max(0, normalizedWatchTime - previousWatchTime);
+    const completionDelta = Math.max(0, completionRate - previousCompletion);
+    const total = { $ifNull: ['$views.total', 0] };
+    const nextTotal = { $add: [total, Number(shouldCountView)] };
+    const nextWatchTime = { $add: [{ $ifNull: ['$views.watchTimeMs', 0] }, watchTimeDelta] };
+    const completionSum = { $add: [
+      { $ifNull: ['$views.completionSum', { $multiply: [total, { $ifNull: ['$views.averageCompletionRate', 0] }] }] },
+      completionDelta,
+    ] };
+    const updatedPublication = await Publication.findByIdAndUpdate(normalizedPublicationId, [{ $set: {
+      'views.total': nextTotal,
+      'views.unique': { $add: [{ $ifNull: ['$views.unique', 0] }, Number(isUniqueView)] },
+      'views.completed': { $add: [{ $ifNull: ['$views.completed', 0] }, Number(isNewCompletion)] },
+      'views.watchTimeMs': nextWatchTime,
+      'views.completionSum': completionSum,
+      'views.averageWatchTimeMs': { $divide: [nextWatchTime, { $max: [1, nextTotal] }] },
+      'views.averageCompletionRate': { $min: [1, { $divide: [completionSum, { $max: [1, nextTotal] }] }] },
+      'views.lastViewedAt': { $max: ['$views.lastViewedAt', now] },
+      'galleryMetadata.lastViewSource': { $literal: normalizeString(source, 'gallery') },
+      'galleryMetadata.lastViewEvent': { $literal: normalizeString(eventType, 'view') },
+    } }], {
+      new: true, session, projection: { views: 1, likes: 1, comments: 1, shares: 1, updatedAt: 1, createdAt: 1 },
+    }).lean();
+    if (!updatedPublication) throw Object.assign(new Error('Publication not found.'), { statusCode: 404 });
+    return { updatedPublication, shouldCountView, isUniqueView, isNewCompletion };
+  };
+  const commitEvent = async (upsert) => {
+    const topology = mongoose.connection.getClient().topology?.description.type;
+    if (['ReplicaSetWithPrimary', 'Sharded', 'LoadBalanced'].includes(topology)) {
+      try {
+        return await mongoose.connection.transaction((session) => applyEvent(session, upsert));
+      } catch (error) {
+        // Some Mongo-compatible services expose replica metadata but explicitly
+        // reject multi-document transactions. Their individual updates are atomic.
+        if (![20, 263].includes(error.code) || !/transaction/i.test(error.message)) throw error;
+      }
+    }
+    return applyEvent(null, upsert);
+  };
+  let event;
+  try {
+    event = await commitEvent(true);
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    event = await commitEvent(false);
+  }
+  const { updatedPublication, shouldCountView, isUniqueView, isNewCompletion } = event;
   const metrics = publicationMetrics(updatedPublication);
   const scores = calculateEngagementScores({
     metrics,
     createdAt: updatedPublication.createdAt,
     updatedAt: now,
   });
-  if (!updatedPublication.recommendation) updatedPublication.recommendation = {};
-  updatedPublication.recommendation.popularityScore = scores.popularityScore;
-  updatedPublication.recommendation.trendingScore = scores.trendingScore;
-  updatedPublication.recommendation.qualityScore = scores.qualityScore;
-  await updatedPublication.save();
-
-  await GalleryPublication.findOneAndUpdate(
-    { publicationId: normalizedPublicationId },
-    {
-      $set: {
-        metrics,
-        ...scores,
-        lastEngagementAt: now,
-        sourceUpdatedAt: updatedPublication.updatedAt,
-      },
-    },
-  );
+  // A slower request may finish after a later event. Only publish the scores
+  // and derived metrics for a snapshot at least as recent as those on disk.
+  await Promise.all([
+    Publication.updateOne({
+      _id: updatedPublication._id, 'views.total': metrics.views,
+      'views.watchTimeMs': metrics.watchTimeMs, 'views.completionSum': updatedPublication.views.completionSum,
+    }, { $set: {
+      'recommendation.popularityScore': scores.popularityScore,
+      'recommendation.trendingScore': scores.trendingScore,
+      'recommendation.qualityScore': scores.qualityScore,
+    } }, { timestamps: false }),
+    GalleryPublication.updateOne({
+      publicationId: normalizedPublicationId,
+      $or: [{ sourceUpdatedAt: null }, { sourceUpdatedAt: { $lte: updatedPublication.updatedAt } }],
+      'metrics.views': { $not: { $gt: metrics.views } },
+      'metrics.watchTimeMs': { $not: { $gt: metrics.watchTimeMs } },
+    }, { $set: {
+      metrics, ...scores, lastEngagementAt: updatedPublication.views.lastViewedAt,
+      sourceUpdatedAt: updatedPublication.updatedAt,
+    } }),
+  ]).catch((error) => {
+    // The canonical count is already committed. Index refreshes can repair
+    // derived scores even if a secondary write is temporarily unavailable.
+    console.warn('[gallery] view score refresh deferred:', error?.message || error);
+  });
 
   return {
     recorded: true,
@@ -1442,8 +1481,8 @@ export async function recordGalleryView({
       views: metrics.views,
       uniqueViews: metrics.uniqueViews,
       completedViews: metrics.completedViews,
-      averageWatchTimeMs,
-      averageCompletionRate,
+      averageWatchTimeMs: metrics.averageWatchTimeMs,
+      averageCompletionRate: metrics.averageCompletionRate,
     },
   };
 }

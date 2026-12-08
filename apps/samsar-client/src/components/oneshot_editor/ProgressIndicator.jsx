@@ -1,5 +1,5 @@
 import { selectPreviewPreloadSegments } from '../../utils/sessionLoadingPolicy.mjs';
-import { getVidgeniePreviewFrameStyle } from './vidgenieLayout.js';
+import { getVidgeniePreviewFrameClass, getVidgeniePreviewFrameStyle } from './vidgenieLayout.js';
 import { isWalletShortfall } from '../guidedHelp/creditEvents.js';
 import { SkeletonBlock, SkeletonStatus } from '../common/LoadingSkeleton.jsx';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
@@ -598,12 +598,10 @@ function formatTime(seconds) {
   return `${minutes}:${wholeSeconds.toString().padStart(2, '0')}`;
 }
 
-function normalizePreviewAspectRatio(sessionPreview) {
-  const value =
-    sessionPreview?.aspectRatio ||
+function readPreviewAspectRatio(sessionPreview) {
+  return sessionPreview?.aspectRatio ||
     sessionPreview?.aspect_ratio ||
     sessionPreview?.input?.aspect_ratio;
-  return value === '9:16' ? '9:16' : '16:9';
 }
 
 function getPreviewVisualCacheKey(segment) {
@@ -924,8 +922,8 @@ export default function ProgressIndicator(props) {
     visualSegments,
     audioSegments,
   };
-  const previewAspectRatio = normalizePreviewAspectRatio(sessionPreview || rawSessionDetails);
-  const isPortraitPreview = previewAspectRatio === '9:16';
+  const previewAspectRatio = readPreviewAspectRatio(sessionPreview) || readPreviewAspectRatio(matchingRawSessionDetails);
+  const previewFrameClass = getVidgeniePreviewFrameClass(previewAspectRatio);
   const previewFrameStyle = getVidgeniePreviewFrameStyle(previewAspectRatio);
   const previewPlaybackButtonLabel = isPreviewPlaying ? uiText("Pause preview") : uiText("Play preview");
 
@@ -1319,7 +1317,7 @@ export default function ProgressIndicator(props) {
       ) : null}
 
       {focused && !hasTimelinePreview && !videoActualLink && !pendingPreviewActualLink && !errorMessage?.error && (
-        <div className={`vidgenie-preview-frame ${isPortraitPreview ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto mt-5 flex items-center justify-center rounded-xl ${timelineTrack}`} style={previewFrameStyle}>
+        <div className={`${previewFrameClass} mx-auto mt-5 flex items-center justify-center rounded-xl ${timelineTrack}`} style={previewFrameStyle}>
           <div className="flex items-center gap-2 text-sm text-fg-muted"><FaSpinner aria-hidden="true" className="animate-spin" />{uiText('Preparing generation')}</div>
         </div>
       )}
@@ -1360,7 +1358,7 @@ export default function ProgressIndicator(props) {
             <div className={`mt-0.5 break-words text-xs ${mutedText}`}>{uiText("Showing the previous render while your updated preview is being prepared.")}</div>
           </div>
           <div
-            className={`vidgenie-preview-frame ${isPortraitPreview ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
+            className={`${previewFrameClass} mx-auto overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
             style={previewFrameStyle}
           >
             <video
@@ -1392,7 +1390,7 @@ export default function ProgressIndicator(props) {
           </div>
 
           <div
-            className={`vidgenie-preview-frame ${isPortraitPreview ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto flex items-center justify-center overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
+            className={`${previewFrameClass} mx-auto flex items-center justify-center overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
             style={previewFrameStyle}
           >
             {activeVisualSegment?.url ? (
@@ -1604,7 +1602,7 @@ export default function ProgressIndicator(props) {
       {videoActualLink && !isGenerationPending && (
         <div className="vidgenie-preview-section mt-5 clear-both">
           <div
-            className={`vidgenie-preview-frame ${isPortraitPreview ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
+            className={`${previewFrameClass} mx-auto overflow-hidden rounded-xl ${timelineTrack} ring-1 ${colorMode === 'dark' ? 'ring-white/10' : 'ring-slate-200'}`}
             style={previewFrameStyle}
           >
             <video

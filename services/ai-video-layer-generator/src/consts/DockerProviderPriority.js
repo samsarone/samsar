@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isStandaloneEdition } from '../utils/Environment.js';
+import { getDeploymentEdition, isStandaloneEdition } from '../utils/Environment.js';
 
 export const DOCKER_VIDEO_PROVIDER = Object.freeze({
   ALIBABA_CLOUD: 'alibabaCloud',
@@ -48,6 +48,7 @@ export const DOCKER_VIDEO_PROVIDER_PRIORITY_BY_MODEL = Object.freeze({
     DOCKER_VIDEO_PROVIDER.RUNWAY,
     DOCKER_VIDEO_PROVIDER.SAMSAR,
   ],
+  HAPPYWANI2V: [DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD, DOCKER_VIDEO_PROVIDER.FAL],
   HAPPYHORSEI2V: [
     DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD,
     DOCKER_VIDEO_PROVIDER.GMICLOUD,
@@ -420,6 +421,14 @@ export function getDockerVideoProviderPriority(model, { generationType = '' } = 
   const normalizedModel = normalizeVideoModelKey(model);
   const normalizedGenerationType = normalizeString(generationType).toLowerCase();
 
+  if (normalizedModel === 'HAPPYWANI2V') {
+    if (getDeploymentEdition() === 'production') return [DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD];
+    const preference = isStandaloneEdition()
+      ? getStandaloneVideoProviderPreference(normalizedModel)
+      : getLegacySavedVideoProviderPriority(normalizedModel);
+    return applyProviderPreferenceOrder(DOCKER_VIDEO_PROVIDER_PRIORITY_BY_MODEL[normalizedModel], preference);
+  }
+
   if (normalizedGenerationType === 'lip_sync' || DOCKER_FAL_LIP_SYNC_MODELS.includes(normalizedModel)) {
     // Standalone Docker sessions submit lip sync through the remote Samsar
     // adapter when it is configured. FAL remains the local fallback, while
@@ -519,7 +528,7 @@ export function resolveConfiguredVideoProvider(providerPriority = []) {
 }
 
 export function resolveDockerVideoProvider(model, options = {}) {
-  if (!isDockerVideoProviderRoutingEnabled()) {
+  if (!isDockerVideoProviderRoutingEnabled() && normalizeVideoModelKey(model) !== 'HAPPYWANI2V') {
     return '';
   }
   const providerPriority = getDockerVideoProviderPriority(model, options);
@@ -535,7 +544,7 @@ export function resolveDockerVideoProvider(model, options = {}) {
 }
 
 export function getConfiguredDockerVideoProviders(model, options = {}) {
-  if (!isDockerVideoProviderRoutingEnabled()) {
+  if (!isDockerVideoProviderRoutingEnabled() && normalizeVideoModelKey(model) !== 'HAPPYWANI2V') {
     return [];
   }
   return getDockerVideoProviderPriority(model, options).filter(isVideoProviderConfigured);

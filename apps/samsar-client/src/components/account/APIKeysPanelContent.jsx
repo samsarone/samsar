@@ -1,4 +1,4 @@
-import { getUiLocale, formatUiNumber } from '../../utils/localization.js';
+import { getUiLocale } from '../../utils/localization.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 // src/components/account/APIKeysPanelContent.js
@@ -73,9 +73,13 @@ const buildUsageLimitPayload = (usageLimitPeriod, usageLimit) => {
 };
 
 export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
+  const { user } = useUser();
+  return user?._id ? <AccountAPIKeys key={user._id} onAPIKeyPresenceChange={onAPIKeyPresenceChange} /> : null;
+}
+
+function AccountAPIKeys({ onAPIKeyPresenceChange }) {
   useUiLanguage();
   const { colorMode } = useColorMode();
-  const { user } = useUser();
 
   const textColor = colorMode === 'dark' ? 'text-neutral-100' : 'text-neutral-800';
   const secondaryTextColor = colorMode === 'dark' ? 'text-neutral-400' : 'text-neutral-500';
@@ -84,8 +88,9 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
   const headerBg = colorMode === 'dark' ? 'bg-[#151720]' : 'bg-slate-50';
 
   const [apiKeys, setApiKeys] = useState([]);
-  const [showKey, setShowKey] = useState({});
-  const [loading, setLoading] = useState(false);
+  const [issuedKey, setIssuedKey] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selectedExpiry, setSelectedExpiry] = useState('never');
   const [selectedLimitPeriod, setSelectedLimitPeriod] = useState('none');
   const [selectedUsageLimit, setSelectedUsageLimit] = useState('');
@@ -93,11 +98,13 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
   const [savingLimitKeyId, setSavingLimitKeyId] = useState(null);
 
   useEffect(() => {
-    if (user) {
-      fetchAPIKeys();
-    }
+    fetchAPIKeys();
+    const clearIssuedKey = () => setIssuedKey(null);
+    window.addEventListener('pagehide', clearIssuedKey);
+    return () => window.removeEventListener('pagehide', clearIssuedKey);
+    // This component is remounted when the signed-in account changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, []);
 
   const fetchAPIKeys = async () => {
     setLoading(true);
@@ -121,6 +128,8 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
   };
 
   const handleCreateKey = async () => {
+    if (creating || issuedKey) return;
+    setCreating(true);
     try {
       const headers = getHeaders();
       const expiresAt = getExpiryDateFromSelection(selectedExpiry);
@@ -128,7 +137,8 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
       const usageLimitPayload = buildUsageLimitPayload(selectedLimitPeriod, selectedUsageLimit);
       Object.assign(payload, usageLimitPayload);
       const response = await axios.post(`${PROCESSOR_SERVER}/users/api_keys`, payload, headers);
-      const newKey = response.data.apiKey;
+      const { apiKey: newKey, secret } = response.data;
+      setIssuedKey({ id: newKey._id, secret });
       setApiKeys((prevKeys) => [...prevKeys, newKey]);
       onAPIKeyPresenceChange?.(true);
       setLimitDrafts((prevDrafts) => ({
@@ -143,6 +153,8 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
       toast.error(error?.response?.data?.error || error?.message || uiText("Failed to create API key"), {
         position: 'bottom-center',
       });
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -185,6 +197,7 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
     try {
       const headers = getHeaders();
       await axios.delete(`${PROCESSOR_SERVER}/users/api_keys/${keyId}`, headers);
+      if (issuedKey?.id === keyId) setIssuedKey(null);
       const remainingKeys = apiKeys.filter((key) => key._id !== keyId);
       setApiKeys(remainingKeys);
       onAPIKeyPresenceChange?.(remainingKeys.length > 0);
@@ -199,22 +212,15 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
     }
   };
 
-  const toggleShowKey = (keyId) => {
-    setShowKey((prevState) => ({
-      ...prevState,
-      [keyId]: !prevState[keyId],
-    }));
-  };
-
-  const maskedKey = (key) => {
-    const visibleChars = 6;
-    if (key.length <= visibleChars * 2) {
-      return '*'.repeat(key.length);
-    }
-    const start = key.slice(0, visibleChars);
-    const end = key.slice(-visibleChars);
-    const middle = '*'.repeat(key.length - visibleChars * 2);
-    return `${start}${middle}${end}`;
+  const downloadIssuedKey = () => {
+    const url = URL.createObjectURL(new Blob([issuedKey.secret + '\n'], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'samsar-api-key.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   };
 
   const formatCredits = (value) => {
@@ -287,9 +293,20 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
               className={`w-full border ${borderColor} rounded px-3 py-2 disabled:opacity-50 bg-surface ${textColor}`}
             />
           </div>
-          <SecondaryButton onClick={handleCreateKey} className="w-full sm:w-auto">{uiText("Create Key")}</SecondaryButton>
+          <SecondaryButton disabled={loading || Boolean(issuedKey)} isPending={creating} onClick={handleCreateKey} className="w-full sm:w-auto">{uiText("Create Key")}</SecondaryButton>
         </div>
       </div>
+      {issuedKey && (
+        <section aria-label={uiText("Your new API key")} className={`rounded-xl border ${borderColor} ${cardBgColor} p-4`}>
+          <h3 className="font-semibold">{uiText("Your new API key")}</h3>
+          <p className={secondaryTextColor}>{uiText("Copy or download this key now. Its full value is shown only once.")}</p>
+          <code className="my-3 block select-all break-all">{issuedKey.secret}</code>
+          <div className="flex gap-3">
+            <button type="button" className="underline" onClick={downloadIssuedKey}>{uiText("Download key")}</button>
+            <button type="button" className="underline" onClick={() => setIssuedKey(null)}>{uiText("Done")}</button>
+          </div>
+        </section>
+      )}
       {loading ? (
         <p className={secondaryTextColor}>{uiText("Loading...")}</p>
       ) : apiKeys.length === 0 ? (
@@ -324,19 +341,7 @@ export default function APIKeysPanelContent({ onAPIKeyPresenceChange }) {
                     <tr key={keyItem._id} className={`border-t ${borderColor} ${rowBg}`}>
                       <td className="px-4 py-3">{index + 1}</td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs break-all">
-                            {showKey[keyItem._id]
-                              ? keyItem.apiKey
-                              : maskedKey(keyItem.apiKey)}
-                          </span>
-                          <button
-                            onClick={() => toggleShowKey(keyItem._id)}
-                            className={`rounded-md px-2 py-1 text-xs font-semibold border ${borderColor} ${colorMode === 'dark' ? 'hover:bg-[#181b24]' : 'hover:bg-slate-100'}`}
-                          >
-                            {showKey[keyItem._id] ? uiText("Hide") : uiText("Show")}
-                          </button>
-                        </div>
+                        <span className="font-mono text-xs break-all">{keyItem.maskedKey}</span>
                       </td>
                       <td className={`px-4 py-3 ${secondaryTextColor}`}>
                         {new Date(keyItem.createdAt).toLocaleString(getUiLocale())}

@@ -1,6 +1,6 @@
 import { studioAssistantView } from '../../utils/assistantContext.js';
 import { DEFAULT_IMAGE_MODEL, resolveGenerationModelDefaults } from '../../utils/generationDefaults.mjs';
-import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
+import { useProjectAssistant } from '../../hooks/useProjectAssistant.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText, getUiLanguage } from '../../utils/localization.js';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -314,6 +314,12 @@ function EditImageProjectDialogContent({
 }
 
 export default function ImageStudioHome() {
+  const { id } = useParams();
+  // Frame attachments and prompt context belong to the project that owns the canvas.
+  return <ImageStudioProject key={id} id={id} />;
+}
+
+function ImageStudioProject({ id }) {
   useUiLanguage();
   const {
     setZoomCanvasIn,
@@ -323,7 +329,6 @@ export default function ImageStudioHome() {
     setCanZoomInCanvas,
     setCanZoomOutCanvas,
   } = useContext(NavCanvasControlContext);
-  const { id } = useParams();
   const { colorMode } = useColorMode();
   const { user, getUserAPI } = useUser();
   const { openAlertDialog, closeAlertDialog } = useAlertDialog();
@@ -343,7 +348,6 @@ export default function ImageStudioHome() {
     historyLimit,
   } = useUndoRedoState([], { limit: 5 });
   const [generationImages, setGenerationImages] = useState([]);
-  const [sessionMessages, setSessionMessages] = useState([]);
   const [globalLibraryImages, setGlobalLibraryImages] = useState([]);
   const [isGlobalLibraryLoading, setIsGlobalLibraryLoading] = useState(false);
   const [globalLibraryError, setGlobalLibraryError] = useState(null);
@@ -378,8 +382,8 @@ export default function ImageStudioHome() {
 
   const [isGenerationPending, setIsGenerationPending] = useState(false);
   const [isOutpaintPending, setIsOutpaintPending] = useState(false);
-  const [isAssistantQueryGenerating, setIsAssistantQueryGenerating] = useState(false);
-  const assistantRequestGuard = useAssistantRequestGuard(id);
+  const { assistantRequestGuard, sessionMessages, setSessionMessages,
+    isAssistantQueryGenerating, setIsAssistantQueryGenerating } = useProjectAssistant(id);
   const [generationError, setGenerationError] = useState(null);
   const [outpaintError, setOutpaintError] = useState(null);
 

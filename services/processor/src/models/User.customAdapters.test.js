@@ -120,3 +120,13 @@ test('rejects a known public custom-adapter secret', () => {
     }
   }
 });
+
+test('legacy credential aliases are removed from account settings responses', () => {
+  const endpoint = { id: 'legacy', apiKey: 'fixture-provider-key', headerValue: 'fixture-header' };
+  const profile = formatUserClientProfile({ userApiKeys: [{ apiKey: 'fixture-user-key' }], custom_adapters: {
+    apiKey: 'fixture-provider-key', custom_endpoints: [endpoint], customEndpoints: [endpoint],
+  } });
+  assert.doesNotMatch(JSON.stringify(profile), /fixture-/);
+  assert.equal(profile.custom_adapters.has_api_key, true);
+  assert.equal(profile.custom_adapters.custom_endpoints[0].has_header_value, true);
+});

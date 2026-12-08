@@ -1,3 +1,4 @@
+import { normalizeSupportedLanguage } from '../consts/SupportedLanguages.js';
 import User from '../schema/User.js';
 import { getDBConnectionString } from './DBString.js';
 import { CREATE_ASPECT_RATIOS, CREATE_DURATIONS, getCreateDefaultModelValues, resolveCreateDefaults } from '../consts/CreateDefaults.js';
@@ -9,7 +10,7 @@ import { getReasoningModelBase, resolveInferenceEffort } from '../inference/Reas
 
 export { getCreateDefaultModelValues };
 
-const FIELDS = Object.freeze(['inferenceModel', 'imageModel', 'videoModel', 'inferenceEffort', 'duration', 'aspectRatio', 'enableSubtitles']);
+const FIELDS = Object.freeze(['inferenceModel', 'imageModel', 'videoModel', 'inferenceEffort', 'duration', 'aspectRatio', 'enableSubtitles', 'subtitleLanguage']);
 const invalid = (message) => Object.assign(new Error(message), { status: 400 });
 
 export function validateCreateDefaults(payload, user = {}, available = getCreateDefaultModelValues()) {
@@ -43,6 +44,11 @@ export function validateCreateDefaults(payload, user = {}, available = getCreate
     }
   }
   if (typeof next.enableSubtitles !== 'boolean') throw invalid('enableSubtitles must be a boolean.');
+  if (next.subtitleLanguage !== '') {
+    const language = normalizeSupportedLanguage(next.subtitleLanguage);
+    if (!language) throw invalid('subtitleLanguage must be a supported language or empty to follow the audio.');
+    next.subtitleLanguage = language;
+  }
   return next;
 }
 

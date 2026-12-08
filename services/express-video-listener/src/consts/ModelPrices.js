@@ -116,7 +116,7 @@ export const IMAGE_EDIT_MODEL_PRICES = [
 export const VIDEO_MODEL_PRICES = [
   {
     key: 'RUNWAYML',
-    isExpressModel: true,
+    isExpressModel: false,
     isImageToVideoModel: true,
     isTextToVideoModel: true,
     prices: [
@@ -171,9 +171,23 @@ export const VIDEO_MODEL_PRICES = [
     units: [...KLING_V4_DURATION_SECONDS],
   },
   {
+    key: 'HAPPYWANI2V',
+    name: 'HappyWan I2V',
+    isExpressModel: true,
+    isImageToVideoModel: true,
+    isTextToVideoModel: false,
+    prices: [
+      { aspectRatio: '1:1', price: EXPRESS_VIDEO_CREDITS_PER_SECOND_BY_MODEL.HAPPYWANI2V },
+      { aspectRatio: '16:9', price: EXPRESS_VIDEO_CREDITS_PER_SECOND_BY_MODEL.HAPPYWANI2V },
+      { aspectRatio: '9:16', price: EXPRESS_VIDEO_CREDITS_PER_SECOND_BY_MODEL.HAPPYWANI2V },
+    ],
+    pricingDistribution: getExpressVideoPricingDistributionPerSecond('HAPPYWANI2V'),
+    units: Array.from({ length: 44 }, (_, index) => index + 2),
+  },
+  {
     key: 'HAPPYHORSEI2V',
     name: 'Happy Horse 1.1 I2V',
-    isExpressModel: true,
+    isExpressModel: false,
     isImageToVideoModel: true,
     isTextToVideoModel: false,
     prices: [
@@ -206,7 +220,7 @@ export const VIDEO_MODEL_PRICES = [
   },
   {
     key: 'SEEDANCEI2V',
-    isExpressModel: true,
+    isExpressModel: false,
     isImageToVideoModel: true,
     isTextToVideoModel: false,
     prices: [
@@ -289,7 +303,7 @@ export const VIDEO_MODEL_PRICES = [
   {
     key: COSMOS3_SUPER_MODEL_KEY,
     name: 'Nvidia Cosmos 3',
-    isExpressModel: true,
+    isExpressModel: false,
     isImageToVideoModel: true,
     isTextToVideoModel: false,
     isPerSecondPricing: true,

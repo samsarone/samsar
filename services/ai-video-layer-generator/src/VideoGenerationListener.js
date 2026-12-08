@@ -1,3 +1,4 @@
+import { isMusicVideoScene, isMusicVideoLipSync, isMusicVideoRequest, musicVideoGenerationTypes, musicVideoQueueFilter, musicVideoSceneDelivery } from './utils/MusicVideoSceneRequests.js';
 import { getAvailableDefaultInferenceModel } from './utils/SamsarExternalInferenceAdapter.js';
 import { getVideoTimeline } from './utils/VideoTimeline.js';
 import { randomUUID } from 'node:crypto';
@@ -401,6 +402,9 @@ export function isSubmittedVideoAdapterCompatible(model, submittedAdapter) {
   const normalizedModel = normalizeString(model);
   const normalizedAdapter = normalizeVideoAdapter(submittedAdapter);
   if (!normalizedAdapter) return false;
+  if (normalizedModel === 'HAPPYWANI2V') {
+    return [DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD, DOCKER_VIDEO_PROVIDER.FAL].includes(normalizedAdapter);
+  }
   if (normalizedModel === 'SEEDANCE2.5FLASHI2V') {
     return [DOCKER_VIDEO_PROVIDER.FAL, DOCKER_VIDEO_PROVIDER.SAMSAR].includes(normalizedAdapter);
   }
@@ -456,7 +460,7 @@ export function resolveVideoSubmissionAdapter(model, payload = {}) {
   ) {
     return DOCKER_VIDEO_PROVIDER.GOOGLE_CLOUD;
   }
-  if (normalizedModel === 'HAPPYHORSEI2V' && shouldUseAlibabaNativeHappyHorse(payload)) {
+  if (shouldUseAlibabaNativeHappyHorse(payload)) {
     return DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD;
   }
   if (normalizedModel === 'CUSTOM_IMAGE_TO_VIDEO') {
@@ -747,7 +751,7 @@ async function requeueNextDockerVideoAdapterAfterDefinitiveFailure(
 }
 
 export function shouldUseAlibabaNativeHappyHorse(payload = {}) {
-  if (normalizeString(payload?.model).toUpperCase() !== 'HAPPYHORSEI2V') {
+  if (!['HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(normalizeString(payload?.model).toUpperCase())) {
     return false;
   }
 
@@ -989,7 +993,7 @@ export function shouldRetryBaseGeneration({
   const normalizedModel = firstNonEmptyString(model, generation.model, payload.model).toUpperCase();
   return Boolean(
     (videoSession.isExpressGeneration || videoSession.isMovieGen) &&
-    ['COSMOS3SUPERI2V', 'HAPPYHORSEI2V'].includes(normalizedModel)
+    ['COSMOS3SUPERI2V', 'HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(normalizedModel)
   );
 }
 
@@ -1338,10 +1342,12 @@ async function prepareExpressLipSyncPrompt(payload = {}) {
   // Face selection is optional: inference/media failures preserve the existing Sync path.
   delete payload.lipSyncFaceSelection;
   try {
-    const sessionData = await VideoSession.findById(payload.sessionId);
-    const context = resolveExpressLipSyncPromptContext(sessionData || {}, payload);
+    const music = isMusicVideoLipSync(payload);
+    const sessionData = music ? { userId: payload.userId } : await VideoSession.findById(payload.sessionId);
+    const context = music ? await (await musicVideoSceneDelivery()).faceContext(payload) :
+      resolveExpressLipSyncPromptContext(sessionData || {}, payload);
     if (!context?.speakerName) return payload;
-    const frame = await extractSyncStartingFrame(payload.videoLink);
+    const frame = await extractSyncStartingFrame(context.localBasePath || payload.videoLink);
     const inferenceSettings = await getInferenceSettingsForSession(sessionData, payload);
     const result = await createExpressLipSyncPrompt({
       frame,
@@ -1357,15 +1363,19 @@ async function prepareExpressLipSyncPrompt(payload = {}) {
         selectedInferenceModelAuthorization: inferenceSettings.authorization,
       },
     });
-    if (result?.status === 'identified') {
+    if (result?.status === 'identified' || (music && result)) {
       payload.lipSyncFaceSelection = { ...result, width: frame.width, height: frame.height, frameNumber: 0, videoLink: payload.videoLink };
     }
   } catch (error) {
     console.warn('[lip_sync][face_selection] continuing without manual selection', { sessionId: payload.sessionId, layerId: payload.layerId, error: error?.message });
   }
-  await AIVideoLayerGeneration.findByIdAndUpdate(payload._id, {
-    $set: { lipSyncFaceSelection: payload.lipSyncFaceSelection || null },
-  });
+  const update = { $set: { lipSyncFaceSelection: payload.lipSyncFaceSelection || null } };
+  if (isMusicVideoLipSync(payload)) {
+    await AIVideoLayerGeneration.updateOne({ _id: payload._id, requestOwner: payload.requestOwner,
+      requestLeaseExpiresAt: { $gt: new Date() } }, update);
+  } else {
+    await AIVideoLayerGeneration.findByIdAndUpdate(payload._id, update);
+  }
   return payload;
 }
 
@@ -1610,6 +1620,8 @@ function timedOutSeedanceUpdate(request, message, detail = null) {
 }
 
 function recordPollError(request, update) {
+  if (isMusicVideoRequest(request)) return AIVideoLayerGeneration.updateOne({ _id: request._id,
+    status: request.status, generationId: request.generationId ?? null, expireAt: null, requestOwner: null }, update);
   if (!isGmiSeedance25(request) || !request.generationId) {
     return AIVideoLayerGeneration.findByIdAndUpdate(request._id, update);
   }
@@ -1670,7 +1682,7 @@ export function getPendingPollIntervalMs(model, payload = {}) {
     return RUNWAY_PENDING_POLL_INTERVAL_MS;
   }
   if (
-    model === 'HAPPYHORSEI2V' &&
+    ['HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(model) &&
     submittedAdapter === DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD
   ) {
     return ALIBABA_HAPPY_HORSE_PENDING_POLL_INTERVAL_MS;
@@ -1994,12 +2006,12 @@ export async function processPendingAiVideoGenerationRequests() {
 
 export async function recoverExpiredProviderRequestLeases() {
   const now = new Date();
-  const expired = await AIVideoLayerGeneration.find({ rowLocked: true,
+  const expired = await AIVideoLayerGeneration.find({ ...musicVideoQueueFilter(), rowLocked: true,
     requestOwner: { $type: 'string' }, requestLeaseExpiresAt: { $lte: now },
     infrastructureFailureFinalized: { $ne: true } }).exec();
   for (const row of expired) {
     const update = buildExpiredProviderLeaseRecovery(row, now);
-    if (update && isFailedSeedanceBaseAttempt(typeof row.toObject === 'function' ? row.toObject() : row)) {
+    if (update && ((isMusicVideoRequest(row) && row.status === 'FAILED') || isFailedSeedanceBaseAttempt(typeof row.toObject === 'function' ? row.toObject() : row))) {
       // A checkpointed rejection remains definitive even without an upstream ID.
       update.$set = { status: 'FAILED', rowLocked: false, requestOwner: null, requestLeaseExpiresAt: null, expireAt: null };
     }
@@ -2047,6 +2059,7 @@ export async function withProviderRequestClaim(request, operation) {
 }
 
 async function isProviderSessionActive(payload) {
+  if (isMusicVideoRequest(payload)) return (await musicVideoSceneDelivery()).active(payload);
   const session = await VideoSession.findById(payload.sessionId);
   if (!session || readSessionControl(session, 'expressGenerationPaused') ||
       readSessionControl(session, 'expressGenerationCancelled') || session.expressGenerationFailed) return false;
@@ -2075,7 +2088,8 @@ export async function generatePendingAiVideoLayerRequests() {
   // ------------------------------------------------------------------------
   const inProgressRequests = await withDbRetry(
     () => AIVideoLayerGeneration
-      .find({ status: { $in: ['PENDING', 'FAILED'] }, rowLocked: false, infrastructureFailureFinalized: { $ne: true } })
+      .find({ ...musicVideoQueueFilter(), $or: [{ generationType: { $nin: musicVideoGenerationTypes } }, { expireAt: null }],
+        status: { $in: ['PENDING', 'FAILED'] }, rowLocked: false, infrastructureFailureFinalized: { $ne: true } })
       .sort({ createdAt: 1 })
       .exec(),
     { operationName: 'load pending AI video generation requests' }
@@ -2091,7 +2105,9 @@ export async function generatePendingAiVideoLayerRequests() {
         // Poll to check if done or failed
         await withProviderRequestClaim(request, claimed => pollForAIVideoCompletion(claimed));
       } else if (request.status === 'FAILED') {
-        if (isFailedSeedanceBaseAttempt(request) && !getInfrastructureFailureCode(request)) {
+        if (isMusicVideoRequest(request)) {
+          await withProviderRequestClaim(request, claimed => processVideoGenerationFailed(claimed.toObject()));
+        } else if (isFailedSeedanceBaseAttempt(request) && !getInfrastructureFailureCode(request)) {
           await withProviderRequestClaim(request, async claimed => {
             const payload = claimed.toObject();
             if (await isProviderSessionActive(payload)) await processBaseGenerationFailed(payload);
@@ -2188,6 +2204,7 @@ export async function generatePendingAiVideoLayerRequests() {
 
   const activeRequests = await withDbRetry(
     () => AIVideoLayerGeneration.find({
+      ...musicVideoQueueFilter(),
       // A completed output awaiting settlement has no upstream job to occupy
       // either the global worker limit or the provider-specific limit.
       videoBillingSavedResult: null,
@@ -2215,7 +2232,7 @@ export async function generatePendingAiVideoLayerRequests() {
   const initRequests = await withDbRetry(
     () => AIVideoLayerGeneration
       .find({
-        status: 'INIT',
+        ...musicVideoQueueFilter(), status: 'INIT',
         rowLocked: false,
       })
       .sort({ createdAt: 1 })    // newest first, matching your existing code
@@ -2361,6 +2378,7 @@ async function generateAIVideoLayer(payload) {
   const queuedRequest = payload;
   const queuedModel = normalizeString(payload?.model);
   payload = restoreStandaloneAdapterRoutableModel(typeof payload?.toObject === 'function' ? payload.toObject() : payload);
+  if (isMusicVideoScene(payload)) Object.assign(payload, (await musicVideoSceneDelivery()).silentSceneVideoOptions);
   const { _id, numRetries } = payload;
   let model = normalizeString(payload?.model);
 
@@ -2391,7 +2409,7 @@ async function generateAIVideoLayer(payload) {
     payload.framesPerSecond = await getSessionFramesPerSecond(sessionData);
   }
 
-  if (LIPSYNC_MODELS.includes(model)) {
+  if (LIPSYNC_MODELS.includes(model) && !isMusicVideoLipSync(payload)) {
     const {
       ready: readyForLipSync,
       missingRequiredBaseLayer
@@ -2429,7 +2447,7 @@ async function generateAIVideoLayer(payload) {
     const normalizedSelectedProvider = normalizeVideoAdapter(selectedProvider);
     const adapterSelectionRequired = (
       isStandaloneEdition() && providerPriority.length > 0
-    ) || routingModel === 'SEEDANCE2.0I2V' || routingModel === 'SEEDANCE2.5I2V';
+    ) || routingModel === 'HAPPYWANI2V' || routingModel === 'SEEDANCE2.0I2V' || routingModel === 'SEEDANCE2.5I2V';
     if (
       adapterSelectionRequired &&
       !Object.values(DOCKER_VIDEO_PROVIDER).includes(normalizedSelectedProvider)
@@ -2575,7 +2593,7 @@ async function generateAIVideoLayer(payload) {
     generationId = await generateViduI2VVideoLayer(payload);
   } else if (model === 'SEEDANCEI2V' || model === 'SEEDANCE2.0I2V' || model === 'SEEDANCE2.5I2V' || model === 'SEEDANCE2.5FLASHI2V') {
     generationId = await generateSeeDanceImgToVideoLayer(payload);
-  } else if (model === 'HAPPYHORSEI2V') {
+  } else if (['HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(model)) {
     generationId = shouldUseAlibabaNativeHappyHorse(payload)
       ? await generateAlibabaHappyHorseImgToVideoLayer(payload)
       : await generateHappyHorseImgToVideoLayer(payload);
@@ -2757,7 +2775,7 @@ export async function pollForAIVideoCompletion(reqPayload) {
     responseData = await listenToPendingViduI2VVideoRequests(payload);
   } else if (model === 'SEEDANCEI2V' || model === 'SEEDANCE2.0I2V' || model === 'SEEDANCE2.5I2V' || model === 'SEEDANCE2.5FLASHI2V') {
     responseData = await listenToPendingSeeDanceImgToVidRequests(payload);
-  } else if (model === 'HAPPYHORSEI2V') {
+  } else if (['HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(model)) {
     responseData = submittedAdapter === DOCKER_VIDEO_PROVIDER.ALIBABA_CLOUD
       ? await listenToPendingAlibabaHappyHorseImgToVidRequests(payload)
       : await listenToPendingHappyHorseImgToVidRequests(payload);
@@ -2812,7 +2830,7 @@ export async function pollForAIVideoCompletion(reqPayload) {
       const failed = await AIVideoLayerGeneration.findOneAndUpdate(
         currentSeedanceAttempt(payload), failureUpdate, { new: true });
       if (failed && await isProviderSessionActive(payload)) {
-        if (infrastructureCode) await processVideoGenerationFailed(failed.toObject());
+        if (infrastructureCode || isMusicVideoScene(payload)) await processVideoGenerationFailed(failed.toObject());
         else await processBaseGenerationFailed(failed.toObject());
       }
       return;
@@ -2823,7 +2841,7 @@ export async function pollForAIVideoCompletion(reqPayload) {
   }
 
   if (responseStatus === 'COMPLETED') {
-    if (model === 'CUSTOM_IMAGE_TO_VIDEO' || isSamsarExternalVideoRequest(payload)) {
+    if (!isMusicVideoRequest(payload) && (model === 'CUSTOM_IMAGE_TO_VIDEO' || isSamsarExternalVideoRequest(payload))) {
       await markCustomAiVideoStageSuccess(payload.sessionId);
     }
 
@@ -2901,8 +2919,14 @@ async function finishVideoOutput(payload, response) {
     retain: (job, saved) => billCompletedVideo(job, saved, { deferSettlement: true }),
     attachLocalBillingResult: attachLocalVideoBillingResult,
     checkpoint: async (id, saved) => {
-      await AIVideoLayerGeneration.findByIdAndUpdate(id, { $set: {
-        videoBillingSavedResult: saved, videoBillingPending: true, expireAt: null } });
+      const update = { $set: { videoBillingSavedResult: saved, videoBillingPending: true, expireAt: null } };
+      if (isMusicVideoRequest(payload)) {
+        const write = await AIVideoLayerGeneration.updateOne({ _id: id, requestOwner: payload.requestOwner,
+          requestLeaseExpiresAt: { $gt: new Date() }, status: 'PENDING', expireAt: null }, update);
+        if (!write.matchedCount) throw new Error('Scene video delivery lease expired.');
+      } else {
+        await AIVideoLayerGeneration.findByIdAndUpdate(id, update);
+      }
     },
     bill: billCompletedVideo,
     recordCharge: async (job, receipt) => {
@@ -2921,6 +2945,7 @@ async function finishVideoOutput(payload, response) {
           requestLeaseExpiresAt: { $gt: new Date() } }).select('_id');
         if (!owned) return;
       }
+      if (isMusicVideoRequest(job)) return (await musicVideoSceneDelivery()).deliver(job, localPath);
       return processVideoGenerationCompletion(job, localPath);
     },
   }); } catch (error) {
@@ -4050,6 +4075,11 @@ async function updateNextLayersAudioAndAnimationDurations(payload, durationDiff)
  * Decides which failure handler to invoke (lip sync vs. base).
  */
 export async function processVideoGenerationFailed(payload) {
+  if (isMusicVideoRequest(payload)) {
+    return (await musicVideoSceneDelivery()).failed(payload, { infrastructureCode: getInfrastructureFailureCode(payload),
+      timedOut: shouldFailStaleLipSyncProviderPoll(payload), external: isSamsarExternalVideoRequest(payload),
+      nextModel: getRetryLipSyncModel(payload.model) });
+  }
   await getDBConnectionString();
 
   const { sessionId, layerId } = payload;

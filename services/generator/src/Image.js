@@ -3,7 +3,9 @@ import 'dotenv/config';
 import { billCompletedImage, recoverImageBillingRequests, getPendingImageBillingResult } from './billing/ImageRequestBilling.js';
 import { imageBillingMode } from './billing/ImagePricing.js';
 import { imageCallId } from './billing/ImageSettlement.js';
-import { checkpointForAttempt } from './billing/ImageResultCheckpoint.js';
+import { prepareMusicVideoImage, supportsMusicVideoImages } from './utils/MusicVideoImageDelivery.js';
+import { getAccessibleMediaUrlForProvider } from './utils/MediaReferenceUtils.js';
+import { checkpointForAttempt, checkpointImageResult } from './billing/ImageResultCheckpoint.js';
 import { sealFalImageSubmission } from './billing/FalImageSubmission.js';
 import { sealImageAdapterSubmission } from './billing/ImageAdapterSubmission.js';
 import { deferAcceptedImagePoll, observeImageSubmissionFailure, resolveImageSubmissionAttempt, runImageSubmissionAttempt } from './utils/ImageSubmissionAttempt.js';
@@ -685,6 +687,52 @@ async function persistGenerationImageForSession(imageRef, sessionId) {
 
   return buildGenerationAssetResult(destinationRelativePath);
 }
+
+async function persistMusicVideoImage(imageName, sessionId) {
+  const asset = await persistGenerationImageForSession(imageName, sessionId);
+  const prefix = 'assets_v2/generations/' + sanitizeAssetSessionId(sessionId) + '/';
+  if (!asset.relativePath.startsWith(prefix)) {
+    throw Object.assign(new Error('Generated scene image file is unavailable.'), { code: 'ENOENT' });
+  }
+  await fs.promises.access(path.join(getProcessorAssetsRoot('assets_v2'), asset.relativePath.slice('assets_v2/'.length)));
+  return asset.remoteImageUrl;
+}
+
+async function describeMusicVideoImage(row, imagePath) {
+  const { model, authorization } = await resolveImageInferenceSettings({ request: row });
+  const localPath = path.join(getProcessorAssetsRoot('assets_v2'), imagePath.slice('/assets_v2/'.length));
+  const frame = await getAccessibleMediaUrlForProvider(localPath, { mediaKind: 'image', preferDataUrl: true });
+  return addVisionDescriptionsForLayerImage(String(row.musicVideoSessionId), String(row._id),
+    frame, 'grounded', model, row.aspectRatio, buildImageThemeScoringContextForPayload({}, -1, row), authorization);
+}
+
+async function scoreMusicVideoImage(row, description, themeStyle) {
+  const { model, authorization } = await resolveImageInferenceSettings({ request: row });
+  return assignScoreForTheImage(row.prompt, description, 'grounded', model, row.aspectRatio,
+    buildImageThemeScoringContextForPayload({}, -1, row),
+    buildImageThemeStyleContext({ parentJsonTheme: { style: themeStyle } }), authorization);
+}
+
+const musicVideoImageQuality = {
+  describe: describeMusicVideoImage,
+  score: scoreMusicVideoImage,
+  threshold: row => getScoreThresholdCutoff('grounded', row),
+  async retry(row, pass, match) {
+    const retry = await buildScoringRetry(row, row, {}, pass.score);
+    if (!retry) return false;
+    // Keep the rejected candidate and release the next attempt in one fenced write.
+    retry.setFields.imageDeliveryPending = false;
+    retry.setFields.musicVideoDeliveryAttempts = 0;
+    retry.unsetFields.imageBillingSavedResult = '';
+    await recordImageGenerationFailure(row, { ...retry, match, filterPass: pass });
+    return true;
+  },
+  fallback(row, passes) {
+    const { fallbackScoreCutoff } = getTerminalFilterFailurePolicy('grounded', row);
+    const best = getBestFilterPass(passes, fallbackScoreCutoff);
+    return best && { pass: best.pass, threshold: fallbackScoreCutoff };
+  },
+};
 
 function isTerminalImageRequestStatus(value) {
   return typeof value === 'string' && TERMINAL_IMAGE_REQUEST_STATUSES.has(value);
@@ -1448,6 +1496,7 @@ async function recordImageGenerationFailure(payload, {
   source = 'image_generation',
   setFields = {},
   unsetFields = {},
+  match, filterPass,
 } = {}) {
   const requestId = payload?._id;
   if (!requestId) {
@@ -1466,6 +1515,7 @@ async function recordImageGenerationFailure(payload, {
   );
 
 
+  if (filterPass) historyEntry.filterPass = filterPass;
   const update = {
       $set: {
         generationError: failureMessage,
@@ -1485,7 +1535,8 @@ async function recordImageGenerationFailure(payload, {
     update.$unset = unsetFields;
   }
 
-  await ImageGeneration.updateOne({ _id: requestId }, update);
+  const write = await ImageGeneration.updateOne({ _id: requestId, ...match }, update);
+  if (match && !write.matchedCount) throw new Error('Scene image attempt changed before quality retry.');
 
   return historyEntry;
 }
@@ -1593,6 +1644,11 @@ async function markImageGenerationRequestFailed(payload = {}, imageData = null, 
       ...(options.setFields || {}),
     },
   });
+
+  if (payload.pipelineType === 'T2MV') {
+    if (requestId) removeTaskFromQueueById(requestId);
+    return; // The generator publishes this terminal row against its reserved music-video scene.
+  }
 
   const videoSessionId = payload?.videoSessionId;
   const layerId = payload?.layerId;
@@ -2946,6 +3002,11 @@ async function processNextTask() {
 
     activeTask = latestTask;
     const checkpoint = latestTask.imageDeliveryPending && checkpointForAttempt(latestTask);
+    if (latestTask.pipelineType === 'T2MV') {
+      const dispatch = await prepareMusicVideoImage(latestTask, { Model: ImageGeneration,
+        persistAsset: persistMusicVideoImage, quality: musicVideoImageQuality, checkpoint, resolveSubmission: resolveImageSubmissionAttempt });
+      if (!dispatch) return;
+    }
     if (checkpoint) {
       await settleImageOutput(latestTask, checkpoint);
       if (latestTask.operationType === 'GENERATE') await updateImageInSessionLayer(checkpoint, latestTask);
@@ -3044,8 +3105,11 @@ export async function getAndProcessPendingImageGenerationRows() {
       await getDBConnectionString();
       if (!billingRecovery && Date.now() - lastBillingRecovery > 15000) {
         lastBillingRecovery = Date.now();
-        await ImageGeneration.updateMany({ imageBillingPolicy: 'adapter', imageDeliveryPending: true,
-          rowLocked: true, updatedAt: { $lte: new Date(Date.now() - 11 * 60 * 1000) } },
+        await ImageGeneration.updateMany({ rowLocked: true, $or: [
+          { imageBillingPolicy: 'adapter', imageDeliveryPending: true, updatedAt: { $lte: new Date(Date.now() - 11 * 60 * 1000) } },
+          ...(supportsMusicVideoImages() ? [{ pipelineType: 'T2MV', musicVideoPublishedAt: null,
+            updatedAt: { $lte: new Date(Date.now() - 30 * 60 * 1000) } }] : []),
+        ] },
         { $set: { rowLocked: false } });
         billingRecovery = recoverImageBillingRequests()
           .catch(error => console.error('[image-billing] Recovery pending:', error.message))
@@ -3076,9 +3140,11 @@ async function claimPendingImageGenerationRequest(
   );
 }
 
-function buildPendingImageGenerationEligibilityFilter(now = new Date()) {
+function buildPendingImageGenerationEligibilityFilter(now = new Date(), musicVideo = supportsMusicVideoImages()) {
   const terminalStatuses = [...TERMINAL_IMAGE_REQUEST_STATUSES];
   return {
+    ...(musicVideo ? { $or: [{ pipelineType: { $ne: 'T2MV' } },
+      { pipelineType: 'T2MV', operationType: 'GENERATE', musicVideoPublishedAt: null }] } : { pipelineType: { $ne: 'T2MV' } }),
     $and: [
       {
         $or: [
@@ -3097,6 +3163,12 @@ function buildPendingImageGenerationEligibilityFilter(now = new Date()) {
             imageDeliveryPending: true,
             imageBillingSavedResult: { $ne: null },
           },
+          ...(musicVideo ? [
+            { pipelineType: 'T2MV', imageDeliveryPending: true, imageBillingSavedResult: { $ne: null } },
+            // Some adapters persist their own terminal status before returning to the dispatcher.
+            { pipelineType: 'T2MV', updatedAt: { $lte: new Date(now.getTime() - 60000) },
+              $or: [{ generationStatus: { $in: terminalStatuses } }, { apiGenerationStatus: { $in: terminalStatuses } }] },
+          ] : []),
         ],
       },
       {
@@ -3371,7 +3443,7 @@ async function processDalle3GenerationRequest(pendingRequestData) {
   const prompt = pendingRequestData.prompt;
 
   const imageData = await getImageFromText(pendingRequestData);
-  if (!pendingRequestData.videoSessionId && pendingRequestData.requestType === 'API') {
+  if (pendingRequestData.pipelineType === 'T2MV' || (!pendingRequestData.videoSessionId && pendingRequestData.requestType === 'API')) {
     if (imageData?.image) await updateImageInSessionLayer(imageData, pendingRequestData);
     else await handleNoImageRetryOrFailure(pendingRequestData, imageData);
     return;
@@ -3425,6 +3497,18 @@ async function processDalle3GenerationRequest(pendingRequestData) {
 
 async function updateImageInSessionLayer(imageData, payload) {
   await getDBConnectionString();
+  if (payload.pipelineType === 'T2MV') {
+    if (!imageData?.image) return handleNoImageRetryOrFailure(payload, imageData);
+    // Keep a recoverable local result through both synchronous and polled adapters.
+    await checkpointImageResult(payload, imageData);
+    try {
+      await ImageGeneration.updateOne({ _id: payload._id, musicVideoPublishedAt: null }, { $set: { rowLocked: false } });
+    } catch (error) {
+      error.imageBillingPending = true; // Recovery must deliver the saved result.
+      throw error;
+    }
+    return;
+  }
   await settleImageOutput(payload, imageData);
 
   if (isAvatarVoiceoverImageRequest(payload)) {
@@ -3743,6 +3827,13 @@ async function handleNoImageRetryOrFailure(payload, imageData, options = {}) {
     : normalizeString(latestDoc.apiGenerationStatus).toUpperCase() !== 'PENDING' ||
       imageData?.definitiveAdapterFailure === true;
 
+  if (payload.pipelineType === 'T2MV') {
+    await scheduleImageGenerationRetry(payload, latestDoc, imageData, {
+      source: 'music_video_image_retry', updateLayerPrompt: false, rotateAdapter: rotateAdapterAfterFailure,
+    });
+    return;
+  }
+
   if (isExpressNarratorAvatarImageRequest(payload)) {
     if (retryOnFailure) {
       const scheduledRetry = await scheduleImageGenerationRetry(payload, latestDoc, imageData, {
@@ -3969,10 +4060,51 @@ async function handleNoImageRetryOrFailure(payload, imageData, options = {}) {
   }
 }
 
-/**
- * Renamed from "processImageFilterFailure" to "processRefilterFailure".
- * Now includes imageDescription, which is also added to filterPasses.
- */
+async function buildScoringRetry(row, payload, session, imageScore, message) {
+  const nextFilterRetryCount = normalizeRetryCount(row.filterRetryCount) + 1;
+  const retryPlan = getImageGenerationRetryPlan(row);
+  if (!retryPlan || nextFilterRetryCount >= MAX_IMAGE_GENERATION_FILTER_RETRIES) return null;
+  const failureMessage = message || `Generated image score ${imageScore} was below the acceptance threshold.`;
+  const retryPrompt = row.originalRetryPrompt || payload.originalRetryPrompt || row.prompt || payload.prompt;
+  const currentPrompt = row.prompt || payload.prompt || '';
+  const retryInferenceSettings = await resolveImageInferenceSettings({
+    request: row,
+    fallbackRequest: payload,
+    session,
+  });
+  const newPrompt = await getAlteredPromptForRetry(
+    retryPrompt,
+    nextFilterRetryCount,
+    failureMessage,
+    currentPrompt,
+    'score_threshold',
+    retryInferenceSettings.model,
+    retryInferenceSettings.authorization,
+  );
+  const adapterRetryState = getImageGenerationAdapterRetryState(
+    row,
+    // Scoring succeeded against a generated image. Start the next scoring
+    // attempt on the same adapter; a low score is not a provider failure.
+    { rotateAdapter: false },
+  );
+
+  return {
+    message: failureMessage,
+    source: 'image_generation_filter_retry',
+    setFields: {
+      rowLocked: false,
+      generationStatus: "INIT",
+      apiGenerationStatus: "INIT",
+      prompt: newPrompt,
+      filterRetryCount: nextFilterRetryCount,
+      ...retryPlan.setFields,
+      ...adapterRetryState.setFields,
+      ...(!row.originalRetryPrompt ? { originalRetryPrompt: retryPrompt } : {}),
+    },
+    unsetFields: { ...adapterRetryState.unsetFields, ...retryPlan.unsetFields },
+  };
+}
+
 async function processRefilterFailure(imageData, payload, imageScore, imageDescription, options = {}) {
   const {
     videoSessionId,
@@ -3993,7 +4125,6 @@ async function processRefilterFailure(imageData, payload, imageScore, imageDescr
     return;
   }
 
-  const latestFilterRetryCount = normalizeRetryCount(latestGenerationData.filterRetryCount);
 
 
 
@@ -4037,56 +4168,10 @@ async function processRefilterFailure(imageData, payload, imageScore, imageDescr
     { $set: updateFields }
   );
 
-  const nextFilterRetryCount = latestFilterRetryCount + 1;
-  const retryPlan = getImageGenerationRetryPlan(latestGenerationData);
-
-  if (retryPlan && nextFilterRetryCount < MAX_IMAGE_GENERATION_FILTER_RETRIES) {
-
-    const failureMessage = options.failureMessage || `Generated image score ${imageScore} was below the acceptance threshold.`;
-    const retryPrompt = latestGenerationData.originalRetryPrompt || payload.originalRetryPrompt || latestGenerationData.prompt || payload.prompt;
-    const currentPrompt = latestGenerationData.prompt || payload.prompt || '';
-    const retryInferenceSettings = await resolveImageInferenceSettings({
-      request: latestGenerationData,
-      fallbackRequest: payload,
-      session: latestSessionData,
-    });
-    const newPrompt = await getAlteredPromptForRetry(
-      retryPrompt,
-      nextFilterRetryCount,
-      failureMessage,
-      currentPrompt,
-      'score_threshold',
-      retryInferenceSettings.model,
-      retryInferenceSettings.authorization,
-    );
-    const adapterRetryState = getImageGenerationAdapterRetryState(
-      latestGenerationData || payload,
-      // Scoring succeeded against a generated image. Start the next scoring
-      // attempt on the same adapter; a low score is not a provider failure.
-      { rotateAdapter: false },
-    );
-
-    await recordImageGenerationFailure(payload, {
-      message: failureMessage,
-      failureRetryCount: normalizeRetryCount(latestGenerationData.failureRetryCount),
-      source: options.failureSource || 'image_generation_filter_retry',
-      setFields: {
-        rowLocked: false,
-        generationStatus: "INIT",
-        apiGenerationStatus: "INIT",
-        prompt: newPrompt,
-        filterRetryCount: nextFilterRetryCount,
-        ...retryPlan.setFields,
-        ...adapterRetryState.setFields,
-        ...(!latestGenerationData.originalRetryPrompt ? { originalRetryPrompt: retryPrompt } : {}),
-      },
-      unsetFields: { ...adapterRetryState.unsetFields, ...retryPlan.unsetFields },
-    });
-
-    await updateLayerPromptForRetry(payload, newPrompt, failureMessage);
-
-
-
+  const retry = await buildScoringRetry(latestGenerationData, payload, latestSessionData, imageScore, options.failureMessage);
+  if (retry) {
+    await recordImageGenerationFailure(payload, { ...retry, source: options.failureSource || retry.source });
+    await updateLayerPromptForRetry(payload, retry.setFields.prompt, retry.message);
     return { retry: true };
   } else {
 

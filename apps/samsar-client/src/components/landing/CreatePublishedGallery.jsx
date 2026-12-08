@@ -5,7 +5,6 @@ import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { IS_STANDALONE_DEPLOYMENT } from '../../utils/environment.jsx';
 import { translateText as uiText } from '../../utils/localization.js';
 import { IMAGE_GENERAITON_MODEL_TYPES, VIDEO_GENERATION_MODEL_TYPES, INFERENCE_MODEL_TYPES } from '../../constants/Types.ts';
-import { SUPPORTED_LANGUAGES } from '../../constants/supportedLanguages.js';
 import CreatePublishedGallerySkeleton from './CreatePublishedGallerySkeleton.jsx';
 import PublicationMosaic, { usePublicationLayout } from './PublicationMosaic.jsx';
 import PublicationDetailsTooltip from './PublicationDetailsTooltip.jsx';
@@ -33,6 +32,7 @@ export function resolvePublishedMediaUrl(value, apiBase = API_SERVER, origin = g
 }
 
 const ratioAliases = { portrait: '9:16', vertical: '9:16', landscape: '16:9', horizontal: '16:9', wide: '16:9', square: '1:1' };
+const standardRatios = [[16, 9], [9, 16], [1, 1], [4, 3], [3, 4], [4, 5]];
 
 function aspectRatio(value) {
   const raw = typeof value === 'number' ? String(value) : text(value).toLowerCase();
@@ -42,16 +42,19 @@ function aspectRatio(value) {
   const ratio = parts.length === 2 ? parts[0] / parts[1] : Number(normalized);
   if (!parts.every((part) => Number.isFinite(part) && part > 0) || !(ratio >= 0.1 && ratio <= 10)) return null;
   if (parts.length === 2) return { ratio, label: parts.join(':') };
-  const standard = [[16, 9], [9, 16], [1, 1], [4, 3], [3, 4], [4, 5]].find(([w, h]) => Math.abs(w / h - ratio) < 0.0001);
+  const standard = standardRatios.find(([width, height]) => Math.abs(width / height - ratio) < 0.0001);
   return { ratio, label: standard?.join(':') ?? `${ratio}:1` };
 }
 
 function ratioFromDimensions(width, height) {
-  const w = Number(width), h = Number(height);
-  if (![w, h].every((n) => Number.isSafeInteger(n) && n > 0)) return null;
-  let a = w, b = h;
-  while (b) [a, b] = [b, a % b];
-  return aspectRatio(`${w / a}:${h / a}`);
+  const pixelsWide = Number(width);
+  const pixelsHigh = Number(height);
+  if (![pixelsWide, pixelsHigh].every((side) => Number.isSafeInteger(side) && side > 0)) return null;
+  // Reduce pixel dimensions to the video's exact width:height ratio.
+  let divisor = pixelsWide;
+  let remainder = pixelsHigh;
+  while (remainder) [divisor, remainder] = [remainder, divisor % remainder];
+  return aspectRatio(`${pixelsWide / divisor}:${pixelsHigh / divisor}`);
 }
 
 function normalizePublication(item) {
@@ -59,7 +62,7 @@ function normalizePublication(item) {
   const videoUrl = resolvePublishedMediaUrl(item?.videoUrl || item?.video_url);
   if (!id || !videoUrl || item?.isHidden || item?.isDeleted) return null;
   const shape = aspectRatio(item.aspectRatio) ?? aspectRatio(item.publishedAspectRatio) ?? aspectRatio(item.aspect_ratio)
-    ?? ratioFromDimensions(item.videoWidth, item.videoHeight) ?? ratioFromDimensions(item.width, item.height);
+    ?? ratioFromDimensions(item.videoWidth ?? item.width, item.videoHeight ?? item.height);
   return {
     id,
     videoUrl,
@@ -89,9 +92,9 @@ function modelLabel(value, options) {
 
 function publicationModelRows(video) {
   return [
-    [uiText('Video model'), video.models.video, VIDEO_GENERATION_MODEL_TYPES],
     [uiText('Text model'), video.models.inference, INFERENCE_MODEL_TYPES],
     [uiText('Image model'), video.models.image, IMAGE_GENERAITON_MODEL_TYPES],
+    [uiText('Video model'), video.models.video, VIDEO_GENERATION_MODEL_TYPES],
   ].map(([label, models, options]) => [label, models.map((model) => modelLabel(model, options)).join(', ') || uiText('Not recorded')]);
 }
 
@@ -224,19 +227,7 @@ function PublishedVideoDialog({ video, onClose }) {
   );
 }
 
-function filterDescription(query) {
-  const params = new URLSearchParams(query);
-  const language = params.get('language');
-  const languageName = SUPPORTED_LANGUAGES.find((entry) => entry.code === language)?.name;
-  const settings = [
-    modelLabel(params.get('inferenceModel'), INFERENCE_MODEL_TYPES),
-    modelLabel(params.get('videoModel'), VIDEO_GENERATION_MODEL_TYPES),
-    languageName ? uiText(languageName) : language,
-  ].filter(Boolean).join(' · ');
-  return settings || uiText('Recent and popular videos');
-}
-
-function PublishedGallery({ feedQuery, isCreatePage }) {
+function PublishedGallery({ feedQuery, videoModel }) {
   const [request, setRequest] = useState({ cursor: null });
   const [page, setPage] = useState({ batches: [], loading: true, error: false, next: null });
   const [selectedVideo, setSelectedVideo] = useState(null);
@@ -323,7 +314,6 @@ function PublishedGallery({ feedQuery, isCreatePage }) {
   function renderCard(video, featured = false) {
     const Card = featured ? FeaturedPublication : PublishedVideoCard;
     const card = <Card video={video} onSelect={setSelectedVideo} />;
-    if (!isCreatePage) return card;
     return <div className="relative">
       {card}
       <PublicationDetailsTooltip label={uiText('Generation details for {title}', { title: video.title || uiText('Untitled video') })}>
@@ -331,11 +321,11 @@ function PublishedGallery({ feedQuery, isCreatePage }) {
       </PublicationDetailsTooltip>
     </div>;
   }
-  const singleResult = isCreatePage && !page.next && page.batches.length === 1 && page.batches[0].length === 1;
+  const singleResult = !request.cursor && !page.next && page.batches[0].length === 1;
   return (
     <section aria-labelledby="create-gallery-heading" className="mt-9 min-w-0 pb-8 sm:mt-12">
       <h2 data-help-target="create-examples" id="create-gallery-heading" className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{uiText('Made with Samsar')}</h2>
-      <p className="mb-4 mt-1 text-sm text-fg-muted sm:mb-5">{filterDescription(feedQuery)}</p>
+      <p className="mb-4 mt-1 text-sm text-fg-muted sm:mb-5">{modelLabel(videoModel, VIDEO_GENERATION_MODEL_TYPES) || uiText('Recent and popular videos')}</p>
       <div role="group" aria-label={uiText('Published videos')} className="space-y-3 sm:space-y-4">
         {singleResult ? renderCard(page.batches[0][0], true) : page.batches.map((batch) => (
           <PublicationMosaic key={batch[0].id} items={batch} layout={layout} renderTile={renderCard} />
@@ -353,14 +343,12 @@ function PublishedGallery({ feedQuery, isCreatePage }) {
   );
 }
 
-export default function CreatePublishedGallery({ inferenceModel, videoModel, language, isCreatePage = false }) {
+export default function CreatePublishedGallery({ videoModel }) {
   useUiLanguage();
   if (IS_STANDALONE_DEPLOYMENT) return null;
   const params = new URLSearchParams({ limit: String(PAGE_SIZE), sort: 'recommended' });
-  if (text(inferenceModel)) params.set('inferenceModel', text(inferenceModel));
   if (text(videoModel)) params.set('videoModel', text(videoModel));
-  const selectedLanguage = text(language).toLowerCase();
-  if (selectedLanguage && selectedLanguage !== 'auto') params.set('language', selectedLanguage);
 
-  return <PublishedGallery key={params.toString()} feedQuery={params.toString()} isCreatePage={isCreatePage} />;
+  const feedQuery = params.toString();
+  return <PublishedGallery key={feedQuery} feedQuery={feedQuery} videoModel={text(videoModel)} />;
 }

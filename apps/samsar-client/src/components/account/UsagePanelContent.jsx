@@ -401,7 +401,7 @@ export default function UsagePanelContent() {
               <FaDatabase />
             </div>
             <div>
-              <p data-help-target="account-usage" className={`text-xs uppercase tracking-wide ${secondaryTextColor}`}>{uiText("API calls (page)")}</p>
+              <p className={`text-xs uppercase tracking-wide ${secondaryTextColor}`}>{uiText("API calls (page)")}</p>
               <p className="text-2xl font-bold">{usageLogs.length}</p>
             </div>
           </div>

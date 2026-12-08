@@ -55,7 +55,6 @@ export default function ForgotPassword(props) {
         <div className="form-group">
           <label htmlFor="forgot-password-email" className="text-xs text-left font-bold pl-1">{uiText("Email")}</label>
           <input
-            data-help-target="recover-email"
             id="forgot-password-email"
             type="email"
             name="email"

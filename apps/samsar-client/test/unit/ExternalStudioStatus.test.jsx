@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
@@ -114,6 +114,23 @@ it('shows a sign-in message when external credentials are missing', async () => 
   await mount();
   expect(screen.getByRole('alert')).toHaveTextContent('Please sign in again.');
   expect(axios.get).not.toHaveBeenCalled();
+});
+
+it('keeps Create subtitle choices in External Studio Settings for the current partner on this device', async () => {
+  axios.mockResolvedValue({ data: { requests: [] } });
+  const first = await mount('/external/studio#settings');
+  const settings = screen.getByText('Settings', { selector: 'summary' }).closest('details');
+  expect(settings.open).toBe(true);
+  fireEvent.click(within(settings).getByRole('checkbox', { name: 'Enable subtitles' }));
+  fireEvent.change(within(settings).getByRole('combobox', { name: 'Subtitle language' }), { target: { value: 'ja' } });
+  first.view.unmount();
+
+  const reopened = await mount('/external/studio#settings');
+  expect(screen.getByRole('combobox', { name: 'Subtitle language' })).toHaveValue('ja');
+  reopened.view.unmount();
+  scenario.user = { _id: 'second-partner', isExternalUser: true };
+  await mount('/external/studio#settings');
+  expect(screen.queryByRole('combobox', { name: 'Subtitle language' })).toBeNull();
 });
 
 it('scrolls to credit purchases after the dashboard has loaded', async () => {

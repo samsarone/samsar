@@ -300,6 +300,11 @@ async function mockClonePublication(t, { shared = false } = {}) {
   const source = {
     _id: sourceSessionId,
     userId: sourceOwner,
+    sessionMessages: [{ role: 'user', content: 'Private source conversation' }],
+    assistantStream: { queryId: 'source-query', text: 'Partial answer' },
+    assistantSessionVersion: 5,
+    sessionMessageGenerationPending: true,
+    sessionMessageGenerationError: 'Previous error',
     isExpressGeneration: true,
     hostedAgentBilling: { version: 2, state: 'COMPLETED', revision: 4, netFunded: 120 },
     sessionReceipt: { totalCharged: 120, refunded: 50 },
@@ -417,6 +422,10 @@ for (const shared of [false, true]) {
     });
 
     const saved = fixture.savedSession();
+    for (const field of ['sessionMessages', 'assistantStream', 'assistantSessionVersion',
+      'sessionMessageGenerationPending', 'sessionMessageGenerationError']) {
+      assert.equal(Object.hasOwn(saved, field), false, `copy must preserve the destination's own ${field}`);
+    }
     assert.equal(saved.hostedAgentBilling, undefined);
     assert.equal(saved.sessionReceipt, undefined);
     assert.equal(saved.expressGenerationCreditCharges, undefined);
