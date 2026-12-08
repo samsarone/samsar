@@ -34,7 +34,7 @@ function videos(start, count) {
     aspectRatio: ['16:9', '9:16', '1:1', '4:3'][index % 4],
     originalPrompt: 'A quiet city waking up in soft morning light.',
     inferenceModel: index % 2 ? 'other-text' : 'claude-fable-5.2', imageModel: index % 2 ? 'other-image' : 'GPTIMAGE2.5',
-    videoModel: 'HAPPYHORSEI2V', sessionLanguage: index % 2 ? 'ja' : 'en',
+    videoModel: 'HAPPYWANI2V', sessionLanguage: index % 2 ? 'ja' : 'en',
   }));
 }
 
@@ -81,9 +81,9 @@ for (const theme of ['light', 'dark']) {
       const feed = new URL(feedRequests[0], window.location.origin);
       expect(feed.pathname).toBe('/api/publication');
       expect(Object.fromEntries(feed.searchParams)).toEqual({
-        limit: '32', sort: 'recommended', videoModel: 'HAPPYHORSEI2V',
+        limit: '32', sort: 'recommended', videoModel: 'HAPPYWANI2V',
       });
-      await expect.element(page.getByText('Happy Horse 1.1 I2V', { exact: true })).toBeVisible();
+      await expect.element(page.getByText('HappyWan I2V', { exact: true })).toBeVisible();
       expect(view.container.querySelectorAll('video')).toHaveLength(0);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
       const heading = page.getByRole('heading', { name: 'Made with Samsar', exact: true }).element();
@@ -271,7 +271,7 @@ for (const scenario of ['empty', 'hidden-only', 'missing endpoint', 'network fai
     const prompt = page.getByRole('textbox', { name: 'Describe your video', exact: true });
     await prompt.fill('A story to create without gallery content');
     await waitFor(() => expect(feedRequests).toHaveLength(1));
-    expect(new URL(feedRequests[0], window.location.origin).search).toBe('?limit=32&sort=recommended&videoModel=HAPPYHORSEI2V');
+    expect(new URL(feedRequests[0], window.location.origin).search).toBe('?limit=32&sort=recommended&videoModel=HAPPYWANI2V');
     await expect.element(page.getByRole('button', { name: 'Create video', exact: true })).toBeEnabled();
     await expect.element(page.getByRole('heading', { name: 'Made with Samsar', exact: true })).not.toBeInTheDocument();
     expect(view.container.querySelector('[aria-roledescription="carousel"]')).toBeNull();
