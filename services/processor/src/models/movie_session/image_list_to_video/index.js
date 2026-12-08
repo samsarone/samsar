@@ -55,7 +55,7 @@ export async function createNewImageListToVideoSession(userId, payload) {
   let {
     sessionID,
     aspectRatio,
-    videoGenerationModel = 'RUNWAYML',
+    videoGenerationModel = 'HAPPYWANI2V',
     imageModel = IMAGE_LIST_TO_VIDEO_DEFAULT_IMAGE_EDIT_MODEL,
     musicProvider = null,
     imageStyle,

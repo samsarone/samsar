@@ -622,7 +622,7 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
 
   if (hasEnvCredential('ALIBABA_API_KEY', 'DASHSCOPE_API_KEY', 'ALIBABA_CLOUD_API_KEY', 'QWEN_API_KEY')) {
     appendUnique(merged.providers, ['alibabaCloud']);
-    appendUnique(merged.models, ['QWEN3.8', 'HAPPYHORSEI2V', 'WAN2.7PRO']);
+    appendUnique(merged.models, ['QWEN3.8', 'HAPPYWANI2V', 'HAPPYHORSEI2V', 'WAN2.7PRO']);
     appendUnique(merged.actions, ['chat', 'assistant', 'image', 'video']);
     const keyType = String(process.env.ALIBABA_API_KEY_TYPE || '').trim();
     const endpointType = String(process.env.ALIBABA_API_ENDPOINT_TYPE || '').trim();
@@ -685,7 +685,7 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
 
   if (hasEnvCredential('FAL_API_KEY')) {
     appendUnique(merged.providers, ['fal']);
-    appendUnique(merged.models, ['WAN2.7PRO', 'HAPPYHORSEI2V', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'SEEDREAM', 'KLINGIMAGE4']);
+    appendUnique(merged.models, ['WAN2.7PRO', 'HAPPYWANI2V', 'HAPPYHORSEI2V', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'SEEDREAM', 'KLINGIMAGE4']);
     appendUnique(merged.actions, ['image', 'video']);
     if (exposeStandaloneProviderCapabilities) {
       appendUnique(merged.models, ['NANOBANANAPRO']);
@@ -783,6 +783,24 @@ export function mergeRuntimeInferenceDeploymentAvailability(value = {}) {
     merged.actions = merged.actions.filter(
       (action) => action !== 'chat' && action !== 'assistant',
     );
+  }
+
+  const happyWanPriority = isStandaloneEdition() ? ['alibabaCloud', 'fal'] : ['alibabaCloud'];
+  const happyWanProviders = happyWanPriority.filter(provider => {
+    const hasKey = provider === 'fal' ? hasEnvCredential('FAL_API_KEY')
+      : hasEnvCredential('ALIBABA_API_KEY', 'DASHSCOPE_API_KEY', 'ALIBABA_CLOUD_API_KEY', 'QWEN_API_KEY');
+    return hasKey || (merged.providers.includes(provider) && (
+      merged.modelProviders.HAPPYWANI2V === provider || merged.modelProviderPriority.HAPPYWANI2V?.includes(provider)
+    ));
+  });
+  if (happyWanProviders.length) {
+    appendUnique(merged.models, ['HAPPYWANI2V']);
+    appendUnique(merged.actions, ['video']);
+    merged.modelProviders.HAPPYWANI2V = happyWanProviders[0];
+    merged.modelProviderPriority.HAPPYWANI2V = [...happyWanProviders];
+    merged.defaultModelProviderPriority.HAPPYWANI2V = [...happyWanProviders];
+  } else if (isStandaloneEdition() && merged.providers.length) {
+    merged.models = merged.models.filter(model => model !== 'HAPPYWANI2V');
   }
 
   // Kling 4 has a new fal contract. A saved GMI v3 mapping cannot authorize it.

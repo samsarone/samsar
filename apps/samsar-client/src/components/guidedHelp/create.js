@@ -13,9 +13,9 @@ export const createSteps = [
   },
   {
     target: 'create-options',
-    en: 'Open video options to set up subtitles before you create.',
-    th: 'เปิดตัวเลือกวิดีโอเพื่อตั้งค่าคำบรรยายก่อนสร้างวิดีโอ',
-    ja: '動画オプションを開くと、作成前に字幕を設定できます。',
+    en: 'Open video options to see which models will make your video.',
+    th: 'เปิดตัวเลือกวิดีโอเพื่อดูโมเดลที่จะใช้สร้างวิดีโอ',
+    ja: '動画オプションを開くと、使用するモデルを確認できます。',
   },
   {
     target: 'create-examples',

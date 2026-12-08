@@ -144,12 +144,7 @@ function normalizeCustomEndpointForForm(endpoint, index = 0) {
         : typeof source.baseUrl === "string"
           ? source.baseUrl
           : "",
-    api_key:
-      typeof source.api_key === "string"
-        ? source.api_key
-        : typeof source.apiKey === "string"
-          ? source.apiKey
-          : "",
+    api_key: "",
     has_api_key: source.has_api_key === true || source.hasApiKey === true,
     endpoint:
       typeof source.endpoint === "string"
@@ -185,7 +180,7 @@ function normalizeCustomEndpointsForForm(customAdapters) {
   }
 
   const legacyBaseUrl = typeof source.base_url === "string" ? source.base_url : "";
-  const legacyApiKey = typeof source.api_key === "string" ? source.api_key : "";
+  const hasLegacyKey = source.has_api_key === true || source.hasApiKey === true;
   const legacyRows = CUSTOM_ENDPOINT_OPERATION_OPTIONS
     .map((operation) => {
       const endpoint = typeof source[operation.key] === "string" ? source[operation.key] : "";
@@ -197,7 +192,7 @@ function normalizeCustomEndpointsForForm(customAdapters) {
         name: operation.label,
         operation: operation.key,
         base_url: legacyBaseUrl,
-        api_key: legacyApiKey,
+        has_api_key: hasLegacyKey,
         endpoint,
         provider: "fal",
       });
@@ -210,7 +205,7 @@ function normalizeCustomEndpointsForForm(customAdapters) {
 function normalizeCustomAdaptersForForm(customAdapters) {
   const source = customAdapters && typeof customAdapters === "object" ? customAdapters : {};
   const normalized = CUSTOM_ADAPTER_FIELDS.reduce((acc, field) => {
-    acc[field] = typeof source[field] === "string" ? source[field] : "";
+    acc[field] = field !== "api_key" && typeof source[field] === "string" ? source[field] : "";
     return acc;
   }, {});
   normalized.custom_endpoints = normalizeCustomEndpointsForForm(source);
@@ -870,7 +865,7 @@ export default function SettingsPanelContent(props) {
                       <input
                         type="text"
                         value={endpoint.name}
-                        placeholder={uiText("Happy Horse 1.1")}
+                        placeholder={uiText("e.g. HappyWan")}
                         onChange={(e) =>
                           handleCustomEndpointFieldChange(index, "name", e.target.value)
                         }

@@ -24,7 +24,7 @@ function buildValidMoviePayload(overrides = {}) {
   return {
     prompt: 'A cinematic sunrise over a glass city.',
     image_model: 'GPTIMAGE2.5',
-    video_model: 'RUNWAYML',
+    video_model: 'HAPPYWANI2V',
     duration: 10,
     ...overrides,
   };
@@ -252,4 +252,11 @@ test('deprecated video subtype stripper removes public payload aliases only', ()
   assert.deepEqual(payload, {
     modelSubType: 'internal-session-value',
   });
+});
+
+test('the Express request validator accepts HappyWan and rejects each retired scene model', () => {
+  assert.equal(validateExpressVideoModelKey('HAPPYWANI2V').status, true);
+  for (const model of ['RUNWAYML', 'COSMOS3SUPERI2V', 'SEEDANCEI2V', 'HAPPYHORSEI2V']) {
+    assert.equal(validateExpressVideoModelKey(model).status, false, model);
+  }
 });

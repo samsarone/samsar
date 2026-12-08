@@ -17,7 +17,7 @@ import { getExpressVideoStageCreditsPerSecond } from '../../consts/pricing/Expre
 import { assignSourceSceneFields, resolveLayerSourceSceneReference } from '../video/SceneIdentity.js';
 
 const DEFAULT_IMAGE_MODEL = 'GPTIMAGE2.5';
-const DEFAULT_VIDEO_MODEL = 'RUNWAYML';
+const DEFAULT_VIDEO_MODEL = 'HAPPYWANI2V';
 const DEFAULT_IMAGE_CREDITS = 8;
 const REROLL_CREDIT_SOURCE = 'reroll_layers';
 const REROLL_SESSION_SUB_TYPE = 'reroll_layers';

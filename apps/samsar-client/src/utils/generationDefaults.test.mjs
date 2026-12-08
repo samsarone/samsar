@@ -9,35 +9,35 @@ import {
 
 test('Create preferences are independent, normalized and fall back for older accounts', () => {
   assert.deepEqual(resolveCreateDefaults(), {
-    inferenceModel: 'claude-fable-5.2', imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYHORSEI2V',
-    inferenceEffort: 'high', duration: 60, aspectRatio: '16:9', enableSubtitles: false,
+    inferenceModel: 'claude-fable-5.2', imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYWANI2V',
+    inferenceEffort: 'high', duration: 60, aspectRatio: '16:9', enableSubtitles: false, subtitleLanguage: '',
   });
   const user = { selectedInferenceModel: 'gpt-6.1-sol-xhigh', agentImageModel: 'SEEDREAM', createDefaults: {
-    imageModel: 'GPTIMAGE2.6', videoModel: 'RUNWAYML', duration: 90, aspectRatio: '9:16', enableSubtitles: true,
+    imageModel: 'GPTIMAGE2.6', videoModel: 'VEO3.1I2VFAST', duration: 90, aspectRatio: '9:16', enableSubtitles: true, subtitleLanguage: 'ja',
   } };
   assert.deepEqual(resolveCreateDefaults(user), {
-    inferenceModel: 'gpt-6.1-sol', imageModel: 'GPTIMAGE2.5', videoModel: 'RUNWAYML',
-    inferenceEffort: 'xhigh', duration: 90, aspectRatio: '9:16', enableSubtitles: true,
+    inferenceModel: 'gpt-6.1-sol', imageModel: 'GPTIMAGE2.5', videoModel: 'VEO3.1I2VFAST',
+    inferenceEffort: 'xhigh', duration: 90, aspectRatio: '9:16', enableSubtitles: true, subtitleLanguage: 'ja',
   });
   assert.equal(user.agentImageModel, 'SEEDREAM');
   assert.equal(resolveCreateDefaults({ createDefaults: { duration: 999, aspectRatio: 'bogus' } }).duration, 60);
   assert.equal(resolveCreateDefaults({ createDefaults: { duration: 30 } }).duration, 30);
 });
 
-test('new users get Claude Fable 5.2, GPT Image 2.6 and Happy Horse 1.1', () => {
+test('new users get Claude Fable 5.2, GPT Image 2.6 and HappyWan', () => {
   assert.deepEqual(resolveGenerationModelDefaults(), {
     inferenceModel: 'claude-fable-5.2', assistantModel: 'claude-fable-5.2',
-    imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYHORSEI2V',
+    imageModel: 'GPTIMAGE2.5', videoModel: 'HAPPYWANI2V',
   });
 });
 
 test('saved model choices and reasoning effort remain explicit', () => {
   assert.deepEqual(resolveGenerationModelDefaults({
     selectedInferenceModel: 'gpt-6.2-astra', selectedAssistantModel: 'claude-fable-5.2-xhigh',
-    agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML',
+    agentImageModel: 'SEEDREAM', agentVideoModel: 'VEO3.1I2VFAST',
   }), {
     inferenceModel: 'gpt-6.2-astra', assistantModel: 'claude-fable-5.2-xhigh',
-    imageModel: 'SEEDREAM', videoModel: 'RUNWAYML',
+    imageModel: 'SEEDREAM', videoModel: 'VEO3.1I2VFAST',
   });
 });
 
@@ -57,11 +57,11 @@ test('current image request names and saved Kling aliases use canonical routing 
 });
 
 test('available model selection honors browser then account preferences and defaults', () => {
-  const options = ['RUNWAYML', 'KLINGIMGTOVID4', 'VEO3.1I2V'].map((value) => ({ value }));
-  const preference = { savedValue: 'VEO3.1I2V', userValue: 'RUNWAYML', defaultValue: 'KLINGIMGTOVID4' };
+  const options = ['VEO3.1I2VFAST', 'KLINGIMGTOVID4', 'VEO3.1I2V'].map((value) => ({ value }));
+  const preference = { savedValue: 'VEO3.1I2V', userValue: 'VEO3.1I2VFAST', defaultValue: 'KLINGIMGTOVID4' };
   assert.equal(resolvePreferredGenerationModelOption(options, preference).value, 'VEO3.1I2V');
-  assert.equal(resolvePreferredGenerationModelOption(options, { ...preference, savedValue: '' }).value, 'RUNWAYML');
+  assert.equal(resolvePreferredGenerationModelOption(options, { ...preference, savedValue: '' }).value, 'VEO3.1I2VFAST');
   assert.equal(resolvePreferredGenerationModelOption(options, { defaultValue: 'KLINGIMGTOVID4' }).value, 'KLINGIMGTOVID4');
-  assert.equal(resolvePreferredGenerationModelOption([options[0]], { defaultValue: 'KLINGIMGTOVID4' }).value, 'RUNWAYML');
+  assert.equal(resolvePreferredGenerationModelOption([options[0]], { defaultValue: 'KLINGIMGTOVID4' }).value, 'VEO3.1I2VFAST');
   assert.equal(resolvePreferredGenerationModelOption([], preference), null);
 });

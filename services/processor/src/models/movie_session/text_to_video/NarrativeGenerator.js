@@ -224,7 +224,7 @@ export async function generateValidatedTextToVideoNarrative({
   prompt,
   duration,
   minimumSceneCount = null,
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   inferenceModel,
   videoTone = 'grounded',
   languageString,

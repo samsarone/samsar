@@ -13,7 +13,7 @@ function publication(daysAgo, views, sequence = 0) {
   return { _id, createdAt, views: { total: views } };
 }
 
-function source(t, publications) {
+function source(t, publications, discovery = false) {
   const baseQuery = { $and: [{ isHidden: false }] };
   const filters = { language: 'en', videoModel: 'HAPPYHORSEI2V' };
   t.mock.method(Publication, 'find', query => {
@@ -22,7 +22,13 @@ function source(t, publications) {
     if (query._id?.$lt) matches = matches.filter(item => String(item._id) < query._id.$lt);
     if (query._id?.$in) matches = matches.filter(item => query._id.$in.includes(String(item._id)));
     return {
-      select(fields) { assert.deepEqual(fields, { _id: 1, createdAt: 1, 'views.total': 1 }); return this; },
+      select(fields) {
+        assert.deepEqual(fields, {
+          _id: 1, createdAt: 1, 'views.total': 1,
+          ...(discovery ? { 'likes.count': 1, shares: 1, commentCount: { $cond: [{ $isArray: '$comments' }, { $size: '$comments' }, 0] } } : {}),
+        });
+        return this;
+      },
       sort(order) { assert.deepEqual(order, { _id: -1 }); matches.sort((a, b) => String(b._id).localeCompare(String(a._id))); return this; },
       limit(n) { matches = matches.slice(0, n); return this; },
       lean() { return this; }, async exec() { return matches; },
@@ -86,4 +92,17 @@ test('foreign, malformed and oversized ranked cursors receive a client error', a
   for (const cursor of ['507f1f77bcf86cd799439011', 'r1.bad', 'A'.repeat(9000), nextCursor + '!']) {
     await assert.rejects(read(1, cursor), { status: 400 });
   }
+});
+
+test('gallery discovery includes social engagement before slicing and scopes its cursor', async t => {
+  const fresh = publication(0, 0);
+  const shared = { ...publication(2, 0), shares: 2 };
+  const discussed = { ...publication(2, 0, 1), commentCount: 2 };
+  const liked = { ...publication(2, 0, 2), likes: { count: 2 } };
+  const oldHit = publication(30, 90000);
+  const read = source(t, [fresh, shared, discussed, liked, oldHit], true);
+  const first = await read(2, undefined, { sort: 'discovery' });
+  assert.deepEqual(first.items, [shared, discussed]);
+  assert.deepEqual((await read(4, first.nextCursor, { sort: 'discovery' })).items, [liked, fresh, oldHit]);
+  await assert.rejects(read(2, first.nextCursor, { sort: 'recommended' }), { status: 400 });
 });

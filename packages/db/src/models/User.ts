@@ -40,7 +40,8 @@ export function createSchema(connection: Connection, context: SchemaContext) {
   const userApiKey = new Schema({
     // Do not invent an API-key identity when a worker reads an old unkeyed entry.
     _id: { type: Schema.Types.ObjectId, auto: accountSettings },
-    apiKey: String,
+    apiKey: String, // Historical plaintext, removed when migrated.
+    apiKeyHash: String, maskedKey: String,
     expiresAt: Date,
     userId: String,
     usageLimit: { type: Number, default: processor ? null : undefined },
@@ -143,7 +144,7 @@ export function createSchema(connection: Connection, context: SchemaContext) {
     contentFilterRating: { type: Number, default: accountSettings ? 3 : undefined },
     isAdminUser: { type: Boolean, default: accountSettings ? false : undefined },
     dockerAdminBootstrappedAt: Date, dockerAdminOrganizationName: String,
-    userApiKeys: { type: [userApiKey], default: accountSettings ? () => [] : undefined },
+    userApiKeys: { type: [userApiKey], select: false, default: accountSettings ? () => [] : undefined },
     oauthRefreshTokens: { type: [oauthRefreshToken], default: processor ? () => [] : undefined },
 
     selectedInferenceModel: { type: String, default: task || mail ? undefined : inferenceModel },
@@ -187,6 +188,16 @@ export function createSchema(connection: Connection, context: SchemaContext) {
   }, { timestamps: true, strict: !(audio || generator || mail), collection: 'users' });
 
   if (processor) {
+    // Raw account documents can also be returned by older processor routes.
+    // The Settings API builds its key DTOs explicitly.
+    schema.set('toJSON', { transform(_doc, result) {
+      for (const field of ['userApiKeys', 'password', 'verificationCode', 'verificationCodeExpiresAt',
+        'oauthRefreshTokens', 'authenticationKey', 'custom_adapters']) {
+        Reflect.deleteProperty(result, field);
+      }
+      return result;
+    } });
+    schema.index({ 'userApiKeys.apiKeyHash': 1 }, { sparse: true });
     schema.index({ authenticationKey: 1 }, { unique: true, sparse: true });
     schema.index({ 'oauthRefreshTokens.tokenHash': 1 }, { sparse: true });
   }

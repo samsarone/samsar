@@ -1,4 +1,34 @@
 {
+  "e.g. HappyWan": {
+    "en": "e.g. HappyWan",
+    "th": "เช่น HappyWan",
+    "ja": "例：HappyWan"
+  },
+  "Your choices are saved in this browser.": {
+    "en": "Your choices are saved in this browser.",
+    "th": "ตัวเลือกของคุณจะถูกบันทึกไว้ในเบราว์เซอร์นี้",
+    "ja": "選択内容はこのブラウザーに保存されます。"
+  },
+  "Your new API key": {
+    "en": "Your new API key",
+    "th": "คีย์ API ใหม่ของคุณ",
+    "ja": "新しいAPIキー"
+  },
+  "Copy or download this key now. Its full value is shown only once.": {
+    "en": "Copy or download this key now. Its full value is shown only once.",
+    "th": "คัดลอกหรือดาวน์โหลดคีย์ตอนนี้ คีย์ฉบับเต็มจะแสดงเพียงครั้งเดียว",
+    "ja": "今すぐキーをコピーまたはダウンロードしてください。キー全体が表示されるのはこの一度だけです。"
+  },
+  "Download key": {
+    "en": "Download key",
+    "th": "ดาวน์โหลดคีย์",
+    "ja": "キーをダウンロード"
+  },
+  "Done": {
+    "en": "Done",
+    "th": "เสร็จสิ้น",
+    "ja": "完了"
+  },
   "Show page tips": {
     "en": "Show page tips",
     "th": "แสดงคำแนะนำการใช้งาน",
@@ -53,6 +83,11 @@
     "en": "Your duration and aspect ratio choices are saved for future videos.",
     "th": "ระบบจะบันทึกระยะเวลาและอัตราส่วนภาพที่คุณเลือกไว้สำหรับวิดีโอถัดไป",
     "ja": "選んだ長さとアスペクト比は、今後の動画にも引き継がれます。"
+  },
+  "Quick changes apply to this video.": {
+    "en": "Quick changes apply to this video.",
+    "th": "การปรับค่าที่นี่จะใช้กับวิดีโอนี้เท่านั้น",
+    "ja": "ここでの変更はこの動画だけに適用されます。"
   },
   "Change defaults": {
     "en": "Change defaults",
@@ -193,6 +228,21 @@
     "en": "{seconds} seconds",
     "th": "{seconds} วินาที",
     "ja": "{seconds}秒"
+  },
+  "Landscape": {
+    "en": "Landscape",
+    "th": "แนวนอน",
+    "ja": "横長"
+  },
+  "Portrait": {
+    "en": "Portrait",
+    "th": "แนวตั้ง",
+    "ja": "縦長"
+  },
+  "Square": {
+    "en": "Square",
+    "th": "สี่เหลี่ยมจัตุรัส",
+    "ja": "正方形"
   },
   "Landscape · 16:9": {
     "en": "Landscape · 16:9",
@@ -7199,6 +7249,11 @@
     "th": "Samara",
     "ja": "Samara"
   },
+  "Create subtitle settings are saved on this device.": {
+    "en": "Create subtitle settings are saved on this device.",
+    "th": "การตั้งค่าคำบรรยายสำหรับหน้าสร้างวิดีโอจะบันทึกไว้ในอุปกรณ์นี้",
+    "ja": "作成ページの字幕設定はこの端末に保存されます。"
+  },
   "Same as audio": {
     "en": "Same as audio",
     "th": "เหมือนภาษาเสียง",
@@ -10923,6 +10978,11 @@
     "en": "Unable to save custom image models.",
     "th": "บันทึกโมเดลภาพที่กำหนดเองไม่ได้",
     "ja": "カスタム画像モデルを保存できません。"
+  },
+  "Unable to save the assistant model. Please try again.": {
+    "en": "Unable to save the assistant model. Please try again.",
+    "th": "บันทึกโมเดลผู้ช่วยไม่สำเร็จ โปรดลองอีกครั้ง",
+    "ja": "アシスタントのモデルを保存できませんでした。もう一度お試しください。"
   },
   "Unable to save model adapter preferences.": {
     "en": "Unable to save model adapter preferences.",

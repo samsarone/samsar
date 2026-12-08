@@ -732,7 +732,8 @@ router.get('/', async (req, res) => {
     ];
 
     const baseQuery = { $and: [...visibilityClauses, ...getPublicationFeedFilters(req.query)] };
-    const readPage = req.query.sort === 'recommended' ? getRecommendedPublicationPage : getChronologicalPublicationPage;
+    const readPage = ['recommended', 'discovery'].includes(req.query.sort)
+      ? getRecommendedPublicationPage : getChronologicalPublicationPage;
     const [totalCount, { items, nextCursor }] = await Promise.all([
       Publication.countDocuments(baseQuery).exec(),
       readPage({ baseQuery, query: req.query, limit, cursor: cursorArg }),

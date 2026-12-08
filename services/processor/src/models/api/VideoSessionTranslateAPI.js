@@ -1,3 +1,4 @@
+import { cloneVideoSessionData } from './cloneVideoSessionData.js';
 import { clearInheritedProviderNetworkFailure } from '../../utils/ProviderNetworkState.js';
 import path from 'path';
 import fsExtra from 'fs-extra';
@@ -1403,7 +1404,6 @@ function prepareSessionForSubtitleRemoval({
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = false;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   clonedSession.expressGenerationPending = false;
@@ -1535,7 +1535,6 @@ function prepareSessionForSubtitleAddition({
   clonedSession.audioGenerationPending = false;
   clonedSession.transcriptGenerationPending = true;
   clonedSession.maskGenerationPending = false;
-  clonedSession.sessionMessageGenerationPending = false;
   clonedSession.aiVideoGenerationPending = false;
   clonedSession.lipSyncGenerationPending = false;
   clonedSession.expressGenerationPending = false;
@@ -1735,19 +1734,12 @@ async function processTranslateVideoSessionJob({
     });
   }
 
-  // NOTE: Do not use structuredClone here - it can serialize BSON ObjectIds into
-  // `{ buffer: Uint8Array(...) }` shapes which Mongoose cannot cast back when saving.
-  // JSON serialization converts ObjectIds to hex strings which Mongoose can cast.
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
   clonedSession.inferenceModel = inferenceModel;
   clonedSession.inferenceEffort = inferenceEffort;
   clonedSession.expressGenerationInferenceModel = inferenceModel;
   clonedSession.expressGenerationInferenceEffort = inferenceEffort;
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   delete clonedSession.postProcessingProgress;
   stripInheritedBilling(clonedSession);
 
@@ -2450,15 +2442,8 @@ async function processRemoveSubtitlesSessionJob({ userId, oldSessionId, newSessi
   const originalSessionData = originalSessionDoc.toObject({ depopulate: true });
   captureSessionSceneReferences(originalSessionData);
 
-  // NOTE: Do not use structuredClone here - it can serialize BSON ObjectIds into
-  // `{ buffer: Uint8Array(...) }` shapes which Mongoose cannot cast back when saving.
-  // JSON serialization converts ObjectIds to hex strings which Mongoose can cast.
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   await clonePostProcessingSessionAssets({
@@ -2494,12 +2479,8 @@ async function processAddSubtitlesSessionJob({
   const originalSessionData = originalSessionDoc.toObject({ depopulate: true });
   captureSessionSceneReferences(originalSessionData);
 
-  const clonedSession = JSON.parse(JSON.stringify(originalSessionData));
+  const clonedSession = cloneVideoSessionData(originalSessionData);
 
-  delete clonedSession._id;
-  delete clonedSession.__v;
-  delete clonedSession.createdAt;
-  delete clonedSession.updatedAt;
   stripInheritedBilling(clonedSession);
 
   await clonePostProcessingSessionAssets({

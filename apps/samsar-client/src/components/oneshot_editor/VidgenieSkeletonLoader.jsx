@@ -1,5 +1,5 @@
 import VidgeniePageShell from './VidgeniePageShell.jsx';
-import { VIDGENIE_EDITOR_CLASS, VIDGENIE_CARD_CLASS, getVidgeniePreviewFrameStyle } from './vidgenieLayout.js';
+import { VIDGENIE_EDITOR_CLASS, VIDGENIE_CARD_CLASS, getVidgeniePreviewFrameClass, getVidgeniePreviewFrameStyle } from './vidgenieLayout.js';
 import { useInRouterContext, useLocation } from 'react-router-dom';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
@@ -22,15 +22,15 @@ export function VidgenieSkeleton({ variant = 'unknown', aspectRatio = '16:9', em
       </div>
       <div data-skeleton-result className="vidgenie-progress-panel rounded-2xl border border-line bg-surface p-4 shadow-sm">
         <SkeletonBlock className="h-3 w-full rounded-full" />
-        <SkeletonBlock className={`vidgenie-preview-frame ${aspectRatio === '9:16' ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto mt-5 rounded-xl`} style={getVidgeniePreviewFrameStyle(aspectRatio)} />
+        <SkeletonBlock className={`${getVidgeniePreviewFrameClass(aspectRatio)} mx-auto mt-5 rounded-xl`} style={getVidgeniePreviewFrameStyle(aspectRatio)} />
       </div>
     </SkeletonStatus>
   ) : (
     <SkeletonStatus label={uiText('Loading VidGenie')} data-loading-layout={variant} className={`${VIDGENIE_EDITOR_CLASS} vidgenie-loading`}>
-      <div className={`${VIDGENIE_CARD_CLASS} ${surface}`}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+      <div className={VIDGENIE_CARD_CLASS}>
+        <div className="video-composer-header">
           <SkeletonBlock className="h-7 w-44 max-w-full" />
-          <SkeletonBlock className="h-9 w-full rounded-full sm:w-28" />
+          <SkeletonBlock className="h-8 w-24 rounded-full" />
           <SkeletonBlock className="h-8 w-36 max-w-full self-center rounded-full sm:ml-auto" />
         </div>
         {completed && <div className="mt-4 rounded-xl bg-surface-sunken p-3 ring-1 ring-line">
@@ -44,7 +44,7 @@ export function VidgenieSkeleton({ variant = 'unknown', aspectRatio = '16:9', em
       </div>
       {(completed || variant === 'pending') && <div data-skeleton-result className={`vidgenie-progress-panel mt-4 rounded-xl p-3 sm:rounded-2xl sm:p-4 ${surface}`}>
         {variant === 'pending' && <SkeletonBlock className="h-3 w-full rounded-full" />}
-        <SkeletonBlock className={`vidgenie-preview-frame ${aspectRatio === '9:16' ? 'vidgenie-preview-frame-portrait' : 'vidgenie-preview-frame-landscape'} mx-auto mt-5 rounded-xl`} style={getVidgeniePreviewFrameStyle(aspectRatio)} />
+        <SkeletonBlock className={`${getVidgeniePreviewFrameClass(aspectRatio)} mx-auto mt-5 rounded-xl`} style={getVidgeniePreviewFrameStyle(aspectRatio)} />
       </div>}
       {showForm && <div className="mt-4 space-y-3" data-skeleton-prompt>
         <SkeletonBlock className="h-4 w-44" /><SkeletonBlock className="h-32 w-full" />

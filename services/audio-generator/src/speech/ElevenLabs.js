@@ -12,6 +12,7 @@ import {
   finalizeStandaloneExternalAudioGeneration,
 } from '../external/StandaloneExternalAudio.js';
 import { markAudioGenerationAsFailed } from '../music/audioUtils.js';
+import { getDeploymentEdition } from '../util/environmentUtils.js';
 
 function normalizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -25,8 +26,17 @@ export function hasNativeElevenLabsSpeechCredential() {
   return Boolean(getElevenLabsApiKey());
 }
 
-function createElevenLabsClient() {
-  return new ElevenLabsClient({ apiKey: getElevenLabsApiKey() });
+export async function renderNativeSpeech(speaker, prompt) {
+  const key = getElevenLabsApiKey();
+  if (!key) throw new Error('Native ElevenLabs speech is not configured.');
+  const client = new ElevenLabsClient({ apiKey: key });
+  const modelID = getDeploymentEdition() === 'production' ? 'eleven_v3' : 'eleven_multilingual_v2';
+  const stream = await client.textToSpeech.convert(speaker, {
+    output_format: 'mp3_44100_128', text: prompt, model_id: modelID,
+  }, { maxRetries: 0 });
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
 }
 
 export async function processElevenLabsSpeechRequest(payload) {
@@ -57,25 +67,11 @@ export async function processElevenLabsSpeechRequest(payload) {
 
     // Destructure payload
     const { prompt, speaker, sessionId, audioLayerId } = payload;
-    const outputFormat = 'mp3_44100_128';
-    const modelID = 'eleven_multilingual_v2';
 
     // ------------------------------
     // 2) Generate speech using ElevenLabs
     // ------------------------------
-    const client = createElevenLabsClient();
-    const response = await client.textToSpeech.convert(speaker, {
-      output_format: outputFormat,
-      text: prompt,
-      model_id: modelID,
-    }, { maxRetries: 0 });
-
-    // The response is a readable stream; read it to a buffer
-    const chunks = [];
-    for await (const chunk of response) {
-      chunks.push(chunk);
-    }
-    const buffer = Buffer.concat(chunks);
+    const buffer = await renderNativeSpeech(speaker, prompt);
 
     // ------------------------------
     // 3) Write file to disk
@@ -250,7 +246,7 @@ export async function processElevenLabsSpeechRequest(payload) {
     return 'Speech request processed';
 
   } catch (e) {
-    console.error("Error while processing ElevenLabs speech:", e);
+    console.error("Error while processing ElevenLabs speech:", e.statusCode ?? e.name);
     if (!audioGenerationRecord) return;
     await markAudioGenerationAsFailed(
       audioGenerationRecord._id,

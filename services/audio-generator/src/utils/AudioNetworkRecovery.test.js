@@ -223,3 +223,17 @@ test('a late completed audio target finalizes only the queue failure and never o
   assert.equal(f.session.providerNetworkFailure, undefined);
   assert.equal(attempts, 1);
 });
+
+test('private dispatch and infrastructure failure use the music-video owner instead of a video layer', async () => {
+  const f = fixture({ pipelineType: 'T2MV', providerNetworkErrorCount: 4 });
+  const SessionModel = { findOne: () => assert.fail('unexpected VideoSession lookup') };
+  assert.equal(await canDispatchAudioRequest(f.request, { SessionModel }), false);
+  assert.equal(await canDispatchAudioRequest(f.request, { SessionModel, musicVideoStore: {
+    canDispatch: async row => row._id === f.request._id,
+  } }), true);
+  const failures = [];
+  await recoverAudioProviderNetworkError(f.request, networkError(), { ...f.dependencies, SessionModel,
+    markFailed: async (...args) => failures.push(args) });
+  assert.deepEqual(failures, [[f.request._id, 'Audio generation stopped after repeated network failures.']]);
+  assert.equal(f.request.providerNetworkFailureFinalized, true);
+});

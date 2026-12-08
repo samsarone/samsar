@@ -12,7 +12,7 @@ import videoRouter from '../routes/api/video.js';
 const available = {
   inferenceModel: ['claude-fable-5.2', 'claude-opus-5.5', 'gpt-6.2-astra', 'gemini-4-neon'],
   imageModel: ['GPTIMAGE2.5', 'SEEDREAM'],
-  videoModel: ['HAPPYHORSEI2V', 'KLINGIMGTOVID4', 'RUNWAYML'],
+  videoModel: ['HAPPYWANI2V', 'KLINGIMGTOVID4', 'VEO3.1I2VFAST'],
 };
 
 test('unsaved Create defaults inherit legacy model preferences without mutating the user', () => {
@@ -37,9 +37,9 @@ test('schema serializes Create defaults independently from other generation pref
 });
 
 test('profile bootstrap exposes resolved defaults for legacy accounts without persisting them', () => {
-  const user = User.hydrate({ selectedInferenceModel: 'gemini-4-neon', agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' });
+  const user = User.hydrate({ selectedInferenceModel: 'gemini-4-neon', agentImageModel: 'SEEDREAM', agentVideoModel: 'VEO3.1I2VFAST' });
   assert.deepEqual(formatUserClientProfile(user).createDefaults, {
-    ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gemini-4-neon', imageModel: 'SEEDREAM', videoModel: 'RUNWAYML',
+    ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gemini-4-neon', imageModel: 'SEEDREAM', videoModel: 'VEO3.1I2VFAST',
   });
   assert.equal(user.createDefaults, undefined);
   assert.equal(user.isModified(), false);
@@ -47,9 +47,9 @@ test('profile bootstrap exposes resolved defaults for legacy accounts without pe
 });
 
 test('partial saves keep the other dedicated defaults and normalize supported model aliases', () => {
-  const user = { createDefaults: { ...SYSTEM_CREATE_DEFAULTS, duration: 120, enableSubtitles: true } };
-  assert.deepEqual(validateCreateDefaults({ inferenceModel: 'gpt-6.2-astra-xhigh', imageModel: 'GPTIMAGE2.6', videoModel: 'RUNWAYML' }, user, available), {
-    ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', inferenceEffort: 'xhigh', videoModel: 'RUNWAYML', duration: 120, enableSubtitles: true,
+  const user = { createDefaults: { ...SYSTEM_CREATE_DEFAULTS, duration: 120, enableSubtitles: true, subtitleLanguage: 'ja' } };
+  assert.deepEqual(validateCreateDefaults({ inferenceModel: 'gpt-6.2-astra-xhigh', imageModel: 'GPTIMAGE2.6', videoModel: 'VEO3.1I2VFAST' }, user, available), {
+    ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', inferenceEffort: 'xhigh', videoModel: 'VEO3.1I2VFAST', duration: 120, enableSubtitles: true, subtitleLanguage: 'ja',
   });
 });
 
@@ -60,7 +60,7 @@ test('invalid and unavailable Create defaults fail before touching input state',
     { inferenceModel: 'invented-model' }, { inferenceModel: 'QWEN3.8' },
     { imageModel: 'DALLE3' }, { videoModel: 'VEO3.1I2V' }, { imageModel: null },
     { inferenceEffort: 'low' }, { duration: 20 }, { duration: '30' },
-    { aspectRatio: '4:3' }, { aspectRatio: '1:1', videoModel: 'RUNWAYML' }, { enableSubtitles: 'false' },
+    { aspectRatio: '4:3' }, { aspectRatio: '1:1', videoModel: 'VEO3.1I2VFAST' }, { enableSubtitles: 'false' }, { subtitleLanguage: 'zz' }, { subtitleLanguage: null },
   ]) {
     assert.throws(() => validateCreateDefaults(payload, user, available), (error) => error.status === 400);
     assert.deepEqual(user.createDefaults, SYSTEM_CREATE_DEFAULTS);
@@ -98,15 +98,21 @@ test('implicit standalone defaults follow configured models while explicit accou
   const catalog = path.join(directory, 'available.json');
   process.env = { SAMSAR_DEPLOYMENT_EDITION: 'standalone', SAMSAR_AVAILABLE_MODELS_PATH: catalog };
   const saveCatalog = (models) => fs.writeFileSync(catalog, JSON.stringify({ models }));
-  saveCatalog(['gpt-6.2-astra', 'GPTIMAGE2.5', 'RUNWAYML']);
-  const standalone = { ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', videoModel: 'RUNWAYML' };
+  saveCatalog(['gpt-6.2-astra', 'GPTIMAGE2.5', 'VEO3.1I2VFAST']);
+  const standalone = { ...SYSTEM_CREATE_DEFAULTS, inferenceModel: 'gpt-6.2-astra', videoModel: 'VEO3.1I2VFAST' };
   assert.deepEqual(resolveCreateDefaults(), standalone);
   assert.equal(new User().selectedAssistantModel, 'gpt-6.2-astra');
   assert.deepEqual(formatUserClientProfile(User.hydrate({})).createDefaults, standalone);
-  saveCatalog(['gpt-6.2-astra', 'claude-fable-5.2', 'GPTIMAGE2.5', 'HAPPYHORSEI2V']);
+  saveCatalog(['gpt-6.2-astra', 'claude-fable-5.2', 'GPTIMAGE2.5', 'HAPPYWANI2V']);
   assert.deepEqual(resolveCreateDefaults(), SYSTEM_CREATE_DEFAULTS);
   assert.deepEqual(resolveCreateDefaults({ createDefaults: standalone }), standalone);
   saveCatalog([]);
   assert.equal(resolveCreateDefaults().inferenceModel, '');
   assert.equal(resolveCreateDefaults().videoModel, '');
+});
+
+test('retired account defaults resolve to the current Express default for a new session', () => {
+  for (const videoModel of ['RUNWAYML', 'COSMOS3SUPERI2V', 'SEEDANCEI2V', 'HAPPYHORSEI2V']) {
+    assert.equal(resolveCreateDefaults({ createDefaults: { videoModel } }).videoModel, 'HAPPYWANI2V');
+  }
 });

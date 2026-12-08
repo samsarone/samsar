@@ -1,3 +1,4 @@
+import { settleMusicVideoAudio } from './MusicVideoSessions.js';
 import { rethrowAudioMediaDownloadError } from '../utils/ProviderSubmissionSafety.js';
 import fs from 'fs';
 import path from 'path';
@@ -11,10 +12,8 @@ import AudioGeneration from '../schema/AudioGeneration.js';
 import GeneratedMusic from '../schema/generations/GeneratedMusic.js';
 import { generateS3UrlsFromLocalFile } from '../AWS.js';
 import { getProcessorAssetsV2Path, toAssetsV2RelativePath } from '../utils/AssetPaths.js';
-import {
-  AUDIO_FFPROBE_THREAD_OPTIONS,
-  applySingleThreadAudioFfmpeg,
-} from '../utils/FfmpegResources.js';
+import { applySingleThreadAudioFfmpeg } from '../utils/FfmpegResources.js';
+import { getAudioDurationSeconds } from './AudioDuration.js';
 import {
   failStandaloneExternalAudioGeneration,
   finalizeStandaloneExternalAudioGeneration,
@@ -42,43 +41,6 @@ function normalizeTagList(value) {
   }
 
   return [];
-}
-
-function getAudioDurationFromMetadata(audioMetadata) {
-  const metadataDuration = Number(audioMetadata?.format?.duration);
-  if (Number.isFinite(metadataDuration) && metadataDuration > 0) {
-    return metadataDuration;
-  }
-
-  const audioStream = Array.isArray(audioMetadata?.streams)
-    ? audioMetadata.streams.find((stream) => stream?.codec_type === 'audio')
-    : null;
-  const streamDuration = Number(audioStream?.duration);
-  if (Number.isFinite(streamDuration) && streamDuration > 0) {
-    return streamDuration;
-  }
-
-  return null;
-}
-
-async function getAudioDurationSeconds(localAudioPath) {
-  const audioMetadata = await new Promise((resolve, reject) => {
-    ffmpeg.ffprobe(localAudioPath, AUDIO_FFPROBE_THREAD_OPTIONS, (error, metadata) => {
-      if (error) {
-        reject(error);
-        return;
-      }
-
-      resolve(metadata);
-    });
-  });
-
-  const audioDuration = getAudioDurationFromMetadata(audioMetadata);
-  if (!Number.isFinite(audioDuration) || audioDuration <= 0) {
-    throw new Error(`Unable to determine audio duration for ${localAudioPath}`);
-  }
-
-  return audioDuration;
 }
 
 function buildLoopBoundaryFadeFilter(loopSec, fadeSec) {
@@ -287,6 +249,10 @@ export async function attachAudioToSessionAndCleanup({
 
   const localDownloadBase = path.join('video', 'audio', sessionId.toString(), audioLayerId.toString());
   const localFilePath = toAssetsV2RelativePath(localDownloadBase, localAudioFileName);
+  if (audioGeneration.pipelineType === 'T2MV') {
+    await settleMusicVideoAudio(audioGeneration, { localAudioPath: localFilePath, remoteAudioUrls: s3Urls });
+    return;
+  }
   if (await finalizeStandaloneExternalAudioGeneration({
     payload: audioGeneration,
     resultUrl: Array.isArray(s3Urls) ? s3Urls[0] : null,
@@ -402,6 +368,10 @@ export async function markAudioGenerationAsFailed(audioGenerationId, errorMessag
     : '';
   const failureMessage = errorMessage || 'Audio generation failed.';
 
+  if (audioGeneration.pipelineType === 'T2MV') {
+    await settleMusicVideoAudio(audioGeneration, { error: failureMessage });
+    return;
+  }
   audioGeneration.status = 'FAILED';
   if (normalizedGenerationType === 'music') {
     audioGeneration.musicGenerationStatus = 'FAILED';

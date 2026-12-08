@@ -6,7 +6,7 @@ import { canFallbackToVideoStatus } from '../../utils/sessionLoadingPolicy.mjs';
 import ExpressPostProcessingDialog from './advanced/ExpressPostProcessingDialog.jsx';
 import { studioAssistantView } from '../../utils/assistantContext.js';
 import { getUiLanguage } from '../../utils/localization.js';
-import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
+import { useProjectAssistant } from '../../hooks/useProjectAssistant.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import { resolveStudioLayerVideo, resolveStudioMediaUrl, shouldSuppressStudioBaseImage } from './util/studioVideoLayers.mjs';
@@ -814,9 +814,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
   const [isAudioLayerDirty, setIsAudioLayerDirty] = useState(false);
   const [generationImages, setGenerationImages] = useState([]);
   const [layerListRequestAdded, setLayerListRequestAdded] = useState(false);
-  const [sessionMessages, setSessionMessages] = useState([]);
   const [isCanvasDirty, setIsCanvasDirty] = useState(false);
-  const [isAssistantQueryGenerating, setIsAssistantQueryGenerating] = useState(false);
   const [displayZoomType, setDisplayZoomType] = useState('fit'); // fit or manual
   const [stageZoomScale, setStageZoomScale] = useState(1);
   const [canvasViewport, setCanvasViewport] = useState(null);
@@ -867,12 +865,15 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
   const showLoginDialogRef = useRef(null);
 
   const { id: routeSessionId, shareToken, editableShareToken } = useParams();
-  const [sharedSessionId, setSharedSessionId] = useState(null);
+  const [sharedSession, setSharedSession] = useState(null);
   const isReadOnlyShareView = Boolean(shareToken);
   const isEditableShareView = Boolean(editableShareToken);
   const isSharedSessionView = isReadOnlyShareView || isEditableShareView;
-  const id = isSharedSessionView ? (sharedSessionId || routeSessionId) : routeSessionId;
-  const assistantRequestGuard = useAssistantRequestGuard(id);
+  const shareRoute = isReadOnlyShareView ? `share/${shareToken}` : `collab/${editableShareToken}`;
+  const resolvedShare = isSharedSessionView && sharedSession?.route === shareRoute ? sharedSession : null;
+  const id = isSharedSessionView ? resolvedShare?.id : routeSessionId;
+  const { assistantRequestGuard, sessionMessages, setSessionMessages,
+    isAssistantQueryGenerating, setIsAssistantQueryGenerating } = useProjectAssistant(id);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -1025,7 +1026,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
       clearInterval(layerPollTimerRef.current);
       layerPollTimerRef.current = null;
     }
-    setSharedSessionId(null);
+    setSharedSession(null);
     setVideoSessionDetails(null);
     setSessionLoadError('');
     setSelectedLayerIndex(0);
@@ -1419,7 +1420,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
       clearInterval(layerPollTimerRef.current);
       layerPollTimerRef.current = null;
     }
-    setSharedSessionId(null);
+    setSharedSession(null);
     setVideoSessionDetails(null);
     setSelectedLayerIndex(0);
     setCurrentLayer({});
@@ -1678,7 +1679,14 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
       const forceAdvancedEditPoll = shouldForceAdvancedVideoEditPolling(resolvedSessionId);
 
       if (isSharedSessionView && resolvedSessionId) {
-        setSharedSessionId(resolvedSessionId);
+        // The share URL has no project ID until this response arrives.
+        const assistant = isEditableShareView && sessionAuthKey ? {
+          _id: resolvedSessionId,
+          sessionMessages: sessionDetails.sessionMessages,
+          assistantSessionVersion: sessionDetails.assistantSessionVersion,
+          assistantStream: sessionDetails.assistantStream,
+        } : null;
+        setSharedSession({ route: shareRoute, id: resolvedSessionId, assistant });
       }
 
       if (sessionDetails.audio) {
@@ -1721,7 +1729,9 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
       setTotalDuration(resolveTimelineDuration(layers, sessionDetails));
       setIsLayerGenerationPending(hasPendingFrameOrLayerGeneration(sessionDetails));
       setGenerationImages(sessionDetails.generations);
-      if (assistantRequestGuard.acceptSession(sessionDetails)) setSessionMessages(assistantRequestGuard.messages(sessionDetails));
+      if (!isSharedSessionView && assistantRequestGuard.acceptSession(sessionDetails)) {
+        setSessionMessages(assistantRequestGuard.messages(sessionDetails));
+      }
     }).catch(function (err) {
       if (isCancelled) {
         return;
@@ -1783,6 +1793,13 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
     shouldWaitForSessionAuth,
     sessionLoadAttempt,
   ]);
+
+  useEffect(() => {
+    const snapshot = resolvedShare?.assistant;
+    if (snapshot && assistantRequestGuard.acceptSession(snapshot)) {
+      setSessionMessages(assistantRequestGuard.messages(snapshot));
+    }
+  }, [resolvedShare, assistantRequestGuard, setSessionMessages]);
 
   useEffect(() => {
     if (!Array.isArray(layers) || layers.length === 0) {
@@ -2118,7 +2135,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
           renderPollFailureCountRef.current = 0;
           const resolvedSessionId = sessionData?._id?.toString?.() || sessionData?._id || null;
           if (resolvedSessionId) {
-            setSharedSessionId(resolvedSessionId);
+            setSharedSession({ route: shareRoute, id: resolvedSessionId, assistant: null });
           }
 
           const sessionLayers = Array.isArray(sessionData.layers) ? sessionData.layers : [];
@@ -3080,7 +3097,7 @@ export default function VideoHome({ initialSessionRequestRef } = {}) {
     }
 
     setIsCanvasDirty(true);
-  }, [setActiveItemList]);
+  }, [assistantRequestGuard, setSessionMessages, setActiveItemList]);
 
   const updateLayerVisualItem = async ({ layerId, itemId, startFrame, endFrame }) => {
     const headers = getHeaders();

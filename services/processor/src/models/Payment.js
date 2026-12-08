@@ -8,7 +8,6 @@ import {
   buildAppUrl,
   resolveTrustedAppBaseUrl,
 } from './BillingPortal.js';
-import { generateAPIKey } from '../utils/ApiKeyUtils.js';
 
 const PROCESSOR_URL = process.env.PROCESSOR_URL;
 
@@ -296,21 +295,9 @@ export async function resolveAnonymousCreditPurchaseUserFromSession(session) {
     user.stripeCustomerId = customerId;
   }
 
-  if (!Array.isArray(user.userApiKeys)) {
-    user.userApiKeys = [];
-  }
-
-  const hasApiKey = user.userApiKeys.length > 0;
-  if (!hasApiKey) {
-    user.userApiKeys.push({
-      apiKey: generateAPIKey(),
-      expiresAt: null,
-      userId: user._id?.toString(),
-    });
-  }
-
+  // The signed-in customer creates and receives their key in Settings.
   await user.save();
-  return { user, created, apiKeyCreated: !hasApiKey };
+  return { user, created, apiKeyCreated: false };
 }
 
 

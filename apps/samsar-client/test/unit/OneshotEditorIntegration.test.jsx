@@ -93,14 +93,14 @@ describe('VidGenie project loading and wizard requests', () => {
     Object.assign(harness.session, { expressGenerationType: 'TEXT_TO_VIDEO', expressGenerationPending: true });
     await mountEditor();
     const filters = () => JSON.parse(screen.getByLabelText('Publication filters').textContent);
-    expect(filters()).toEqual({ inferenceModel: 'gemini-4-neon', videoModel: 'HAPPYHORSEI2V', language: 'en' });
+    expect(filters()).toEqual({ videoModel: 'HAPPYWANI2V' });
     const videoControl = screen.getByText('Video Model', { selector: 'p' }).parentElement;
     fireEvent.keyDown(within(videoControl).getByRole('combobox'), { key: 'ArrowDown' });
-    fireEvent.click(screen.getByRole('option', { name: 'RunwayML Gen 4.5' }));
+    fireEvent.click(screen.getByRole('option', { name: 'VEO3.1 I2V Fast' }));
     const languageControl = screen.getByText('Audio language').parentElement;
     fireEvent.keyDown(within(languageControl).getByRole('combobox'), { key: 'ArrowDown' });
     fireEvent.click(screen.getByRole('option', { name: 'Japanese' }));
-    expect(filters()).toEqual({ inferenceModel: 'gemini-4-neon', videoModel: 'RUNWAYML', language: 'ja' });
+    expect(filters()).toEqual({ videoModel: 'VEO3.1I2VFAST' });
     let finish;
     axios.post.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     await submitPrompt();
@@ -147,14 +147,14 @@ describe('VidGenie project loading and wizard requests', () => {
   });
 
   it('restores the account’s saved Create models and square format in the wizard, JSON, and render request', async () => {
-    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'RUNWAYML');
+    localStorage.setItem('defaultVIdGPTVideoGenerationModel', 'VEO3.1I2VFAST');
     harness.user.hasSavedCreateDefaults = true;
     harness.user.createDefaults = {
-      inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4', duration: 120, aspectRatio: '1:1',
+      inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4', duration: 120, aspectRatio: '1:1', enableSubtitles: true, subtitleLanguage: 'th',
     };
     await mountEditor();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'JSON mode' })));
-    const expected = { inference_model: 'claude-opus-5.5', image_model: 'GPTIMAGE2.5', video_model: 'KLINGIMGTOVID4', duration: 120, aspect_ratio: '1:1' };
+    const expected = { inference_model: 'claude-opus-5.5', image_model: 'GPTIMAGE2.5', video_model: 'KLINGIMGTOVID4', duration: 120, aspect_ratio: '1:1', enable_subtitles: true, subtitle_language: 'th' };
     expect(JSON.parse(screen.getByRole('textbox', { name: 'JSON request' }).value)).toMatchObject(expected);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Wizard mode' })));
     await submitPrompt();
@@ -284,7 +284,7 @@ describe('VidGenie project loading and wizard requests', () => {
     await mountEditor();
     await submitPrompt('  A river story.  ');
     expect(axios.post).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/\/v2\/video\/step\/text_to_video$/), expect.objectContaining({ input: expect.objectContaining({
-      session_id: 'project-1', prompt: 'A river story.', image_model: 'GPTIMAGE2.5', video_model: 'HAPPYHORSEI2V',
+      session_id: 'project-1', prompt: 'A river story.', image_model: 'GPTIMAGE2.5', video_model: 'HAPPYWANI2V',
       inference_model: 'claude-fable-5.2', duration: 60,
       aspect_ratio: '16:9', tone: 'grounded', auto_render_full_video: true,
     }) }), expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer integration-token' }) }));
@@ -346,7 +346,7 @@ describe('VidGenie project loading and wizard requests', () => {
 
     harness.user = { _id: 'user-1', generationCredits: 2000, isEmailVerified: true,
       selectedInferenceModel: 'gpt-6.1-sol', selectedInferenceEffort: 'xhigh',
-      agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' };
+      agentImageModel: 'SEEDREAM', agentVideoModel: 'VEO3.1I2VFAST' };
     harness.userFetching = false;
     harness.userInitiated = true;
     await act(async () => view.rerender(<MemoryRouter initialEntries={['/vidgenie/project-1']}>
@@ -357,7 +357,7 @@ describe('VidGenie project loading and wizard requests', () => {
     </MemoryRouter>));
     await submitPrompt('A story with saved models.');
     expect(axios.post.mock.calls[0][1].input).toMatchObject({
-      inference_model: 'gpt-6.1-sol', effort: 'xhigh', image_model: 'SEEDREAM', video_model: 'RUNWAYML',
+      inference_model: 'gpt-6.1-sol', effort: 'xhigh', image_model: 'SEEDREAM', video_model: 'VEO3.1I2VFAST',
     });
   });
 
@@ -678,7 +678,7 @@ describe('VidGenie image-list requests and JSON editor validation', () => {
     fireEvent.change(editor, { target: { value: typeof input === 'string' ? input : JSON.stringify(input) } });
     return editor;
   }
-  const validJson = () => ({ prompt: 'A natural river.', image_model: 'GPTIMAGE2.5', video_model: 'RUNWAYML', duration: 30 });
+  const validJson = () => ({ prompt: 'A natural river.', image_model: 'GPTIMAGE2.5', video_model: 'VEO3.1I2VFAST', duration: 30 });
 
   it('accepts Neon in JSON mode and retains the explicitly supplied model', async () => {
     await openJson({ ...validJson(), inference_model: 'gemini-4-neon' });
@@ -706,7 +706,7 @@ describe('VidGenie image-list requests and JSON editor validation', () => {
   });
 
   it('repairs comments, unquoted keys, single quotes, and trailing commas before sending JSON', async () => {
-    await openJson(`{ // Request from the API example\n prompt: 'A natural river.', image_model: 'GPTIMAGE2.5', video_model: 'RUNWAYML', duration: 30, }`);
+    await openJson(`{ // Request from the API example\n prompt: 'A natural river.', image_model: 'GPTIMAGE2.5', video_model: 'VEO3.1I2VFAST', duration: 30, }`);
     expect(screen.getByText('Valid JSON for text to video.')).toBeVisible();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit', exact: true })); });
     const payload = axios.post.mock.calls[0][1];
@@ -715,7 +715,7 @@ describe('VidGenie image-list requests and JSON editor validation', () => {
   });
 
   it('normalizes camelCase request aliases and strips the endpoint selector before submission', async () => {
-    await openJson({ endpoint: '/v2/text_to_video', input: { prompt: 'River', imageModel: 'GPTIMAGE2.5', videoModel: 'RUNWAYML', duration: 30,
+    await openJson({ endpoint: '/v2/text_to_video', input: { prompt: 'River', imageModel: 'GPTIMAGE2.5', videoModel: 'VEO3.1I2VFAST', duration: 30,
       aspectRatio: '9:16', enableSubtitles: true, subtitleLanguage: 'th' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Submit', exact: true })); });
     const payload = axios.post.mock.calls[0][1];
@@ -723,10 +723,10 @@ describe('VidGenie image-list requests and JSON editor validation', () => {
     expect(payload.input).toMatchObject({ aspect_ratio: '9:16', enable_subtitles: true, subtitle_language: 'th', session_id: 'project-1' });
   });
 
-  it('filters publications by the models and audio language entered in JSON mode', async () => {
+  it('uses just the JSON request’s video model for recommendations', async () => {
     await openJson({ input: { ...validJson(), inferenceModel: 'gemini-4-neon', language: 'JP', subtitleLanguage: 'English' } });
     expect(JSON.parse(screen.getByLabelText('Publication filters').textContent)).toEqual({
-      inferenceModel: 'gemini-4-neon', videoModel: 'RUNWAYML', language: 'ja',
+      videoModel: 'VEO3.1I2VFAST',
     });
   });
 

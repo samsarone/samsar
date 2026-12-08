@@ -44,7 +44,7 @@ test('normalizes the complete unified payload and requires render model selectio
       inference_model: 'gpt-6.2-astra',
       effort: 'xhigh',
       image_model: 'NANOBANANAPRO',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     },
   }), {
     prompt: 'Create an interactive river journey.',
@@ -52,7 +52,7 @@ test('normalizes the complete unified payload and requires render model selectio
     inferenceModel: 'gpt-6.2-astra-xhigh',
     effort: 'xhigh',
     imageModel: 'NANOBANANAPRO',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
     numLevels: 2,
     aspectRatio: '16:9',
   });
@@ -62,7 +62,7 @@ test('normalizes the complete unified payload and requires render model selectio
     duration: 40,
     num_levels: 2,
     image_model: 'GPTIMAGE2.5',
-    video_model: 'COSMOS3SUPERI2V',
+    video_model: 'HAPPYWANI2V',
     aspect_ratio: '9:16',
   });
   assert.equal(defaultInferencePayload.inferenceModel, 'claude-fable-5.2');
@@ -81,7 +81,7 @@ test('normalizes the complete unified payload and requires render model selectio
         num_levels: 2,
         inference_model: 'gpt-6.2-astra',
         image_model: 'GPTIMAGE2.5',
-        video_model: 'COSMOS3SUPERI2V',
+        video_model: 'HAPPYWANI2V',
         [field]: value,
       }),
       (error) => error.code === code && error.status === 400,
@@ -104,7 +104,7 @@ test('normalizes the complete unified payload and requires render model selectio
       duration: 40,
       num_levels: 2,
       inference_model: 'gpt-6.2-astra',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     }),
     (error) => error.code === 'INVALID_IMAGE_MODEL' && error.status === 400,
   );
@@ -116,7 +116,7 @@ test('normalizes the complete unified payload and requires render model selectio
       numLevels: 2,
       inference_model: 'gpt-6.2-astra',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
     }),
     (error) => error.code === 'CONFLICTING_NUM_LEVELS' && error.status === 400,
   );
@@ -127,7 +127,7 @@ test('normalizes the complete unified payload and requires render model selectio
       num_levels: 2,
       inference_model: 'gpt-6.2-astra',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
       aspectRatio: '1:1',
     }),
     (error) => error.code === 'INVALID_ASPECT_RATIO' && error.status === 400,
@@ -139,7 +139,7 @@ test('normalizes the complete unified payload and requires render model selectio
       num_levels: 2,
       inference_model: 'gpt-6.2-astra',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
       aspect_ratio: '16:9',
       aspectRatio: '9:16',
     }),
@@ -161,7 +161,7 @@ test('one-step initialization immediately applies default and overridden branch 
         inferenceModel: 'gpt-6.2-astra-xhigh',
         effort: 'xhigh',
         imageModel: 'NANOBANANAPRO',
-        videoModel: 'COSMOS3SUPERI2V',
+        videoModel: 'HAPPYWANI2V',
         numLevels: 2,
         ...(aspectRatio ? { aspectRatio } : {}),
       },
@@ -187,7 +187,7 @@ test('one-step initialization immediately applies default and overridden branch 
     inferenceModel: 'gpt-6.2-astra-xhigh',
     effort: 'xhigh',
     imageModel: 'NANOBANANAPRO',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
     numLevels: 2,
     aspectRatio: '16:9',
   });
@@ -196,7 +196,7 @@ test('one-step initialization immediately applies default and overridden branch 
     inferenceModel: 'gpt-6.2-astra-xhigh',
     effort: 'xhigh',
     imageModel: 'NANOBANANAPRO',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
     numLevels: 2,
     aspectRatio: '9:16',
   });
@@ -229,7 +229,7 @@ test('creates a dedicated branched draft with interactive-video defaults', async
   assert.equal(mappings[0].status, 'DRAFT');
   assert.deepEqual(updates[0].$set.interactiveVideoDraftConfig, {
     duration: 30, inferenceModel: 'claude-fable-5.2', effort: 'high',
-    imageModel: 'NANOBANANAPRO', videoModel: 'COSMOS3SUPERI2V', numLevels: 2, aspectRatio: '16:9',
+    imageModel: 'NANOBANANAPRO', videoModel: 'HAPPYWANI2V', numLevels: 2, aspectRatio: '16:9',
   });
 });
 
@@ -314,7 +314,7 @@ test('validates user input against an owned draft and fills omitted values from 
             interactiveVideoDraftConfig: {
               duration: 30,
               imageModel: 'GPTIMAGE2.5',
-              videoModel: 'COSMOS3SUPERI2V',
+              videoModel: 'HAPPYWANI2V',
               numLevels: 2,
               aspectRatio: '16:9',
             },
@@ -330,7 +330,7 @@ test('validates user input against an owned draft and fills omitted values from 
     inferenceModel: 'claude-fable-5.2',
     effort: 'high',
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
     numLevels: 2,
     aspectRatio: '16:9',
     sessionId: SESSION_ID,
@@ -344,7 +344,7 @@ test('rejects conflicting session/request aliases before creating interactive wo
       duration: 30,
       inference_model: 'gpt-6.2-astra',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
       num_levels: 1,
       session_id: SESSION_ID,
       request_id: '507f1f77bcf86cd799439099',
@@ -414,7 +414,7 @@ test('an idempotency-race loser removes only its own blank session', async (t) =
     num_levels: 2,
     inference_model: 'gpt-6.2-astra-xhigh',
     image_model: 'NANOBANANAPRO',
-    video_model: 'COSMOS3SUPERI2V',
+    video_model: 'HAPPYWANI2V',
   };
   const normalizedPayload = normalizeTextToInteractiveVideoPayload(input);
   const payloadHash = __testOnly__.buildPayloadHash(normalizedPayload, null);
@@ -494,7 +494,7 @@ test('a stale worker cannot mark the shared final session failed after losing it
     _id: INTERACTIVE_REQUEST_ID,
     userId: USER_ID,
     sessionId: SESSION_ID,
-    payload: { videoModel: 'COSMOS3SUPERI2V' },
+    payload: { videoModel: 'HAPPYWANI2V' },
   }, 'stale-lease-id', new Error('stale worker failure')), false);
   assert.equal(sessionUpdate.mock.callCount(), 0);
 });
@@ -513,7 +513,7 @@ test('durable worker sequences both waived narrative stages before scheduling on
       numLevels: 2,
       inferenceModel: 'gpt-6.2-astra-xhigh',
       imageModel: 'NANOBANANAPRO',
-      videoModel: 'COSMOS3SUPERI2V',
+      videoModel: 'HAPPYWANI2V',
       aspectRatio: '9:16',
     },
     apiKeyUsage: {
@@ -559,7 +559,7 @@ test('durable worker sequences both waived narrative stages before scheduling on
         sequence.push('create-single');
         assert.equal(options.billingPolicy, 'included_in_interactive_video_rate');
         assert.equal(options.minimumSceneCount, 3);
-        assert.equal(options.payload.video_model, 'COSMOS3SUPERI2V');
+        assert.equal(options.payload.video_model, 'HAPPYWANI2V');
         assert.equal(options.interactiveVideoRequestId, INTERACTIVE_REQUEST_ID);
         return { request_id: SINGULAR_REQUEST_ID, status: 'PENDING' };
       },
@@ -572,7 +572,7 @@ test('durable worker sequences both waived narrative stages before scheduling on
         sequence.push('create-branching');
         assert.equal(options.billingPolicy, 'included_in_interactive_video_rate');
         assert.equal(options.payload.narrative_request_id, SINGULAR_REQUEST_ID);
-        assert.equal(options.payload.video_model, 'COSMOS3SUPERI2V');
+        assert.equal(options.payload.video_model, 'HAPPYWANI2V');
         assert.equal(options.payload.num_levels, 2);
         return { request_id: BRANCHED_REQUEST_ID, status: 'PENDING' };
       },
@@ -600,7 +600,7 @@ test('durable worker sequences both waived narrative stages before scheduling on
   assert.deepEqual(finalVideoArguments.payload, {
     narrative_request_id: BRANCHED_REQUEST_ID,
     image_model: 'NANOBANANAPRO',
-    video_model: 'COSMOS3SUPERI2V',
+    video_model: 'HAPPYWANI2V',
     aspectRatio: '9:16',
   });
   assert.deepEqual(finalVideoArguments.authContext, storedJob.apiKeyUsage);

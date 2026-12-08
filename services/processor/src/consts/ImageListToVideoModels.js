@@ -2,7 +2,7 @@ import { normalizeKlingModelKey } from '../utils/KlingModel.js';
 import { EXPRESS_VIDEO_CREDITS_PER_SECOND_BY_MODEL } from './pricing/ExpressVideoPricingDistribution.js';
 import { IMAGE_LIST_TO_VIDEO_VIDEO_MODEL_KEYS } from './ExpressVideoModelOptions.js';
 
-export const IMAGE_LIST_TO_VIDEO_DEFAULT_VIDEO_MODEL = 'RUNWAYML';
+export const IMAGE_LIST_TO_VIDEO_DEFAULT_VIDEO_MODEL = 'HAPPYWANI2V';
 
 export const IMAGE_LIST_TO_VIDEO_PUBLIC_VIDEO_MODELS = IMAGE_LIST_TO_VIDEO_VIDEO_MODEL_KEYS;
 

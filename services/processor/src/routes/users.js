@@ -748,6 +748,11 @@ router.post('/forgot_password', async (req, res) => {
   }
 });
 
+router.use('/api_keys', (_req, res, next) => {
+  setNoStoreAuthHeaders(res);
+  next();
+});
+
 router.get('/api_keys', async (req, res) => {
   try {
     const userId = await getUserIdOrReject(req, res);
@@ -755,7 +760,7 @@ router.get('/api_keys', async (req, res) => {
     const apiKeys = await getAPIKeysForUser(userId);
     res.send({ apiKeys });
   } catch (e) {
-    res.status(500).send({ error: e.message });
+    res.status(500).send({ error: 'Could not manage API keys.' });
   }
 });
 
@@ -764,10 +769,10 @@ router.post('/api_keys', async (req, res) => {
     const userId = await getUserIdOrReject(req, res);
     if (!userId) return;
     const { expiresAt = null } = req.body || {};
-    const apiKey = await createAPIKeyForUser(userId, expiresAt, req.body || {});
-    res.send({ apiKey });
+    const created = await createAPIKeyForUser(userId, expiresAt, req.body || {});
+    res.send(created);
   } catch (e) {
-    res.status(e.status || 500).send({ error: e.message });
+    res.status(e.status || 500).send({ error: e.status && e.status < 500 ? e.message : 'Could not manage API keys.' });
   }
 });
 
@@ -778,7 +783,7 @@ router.patch('/api_keys/:keyId/limit', async (req, res) => {
     const apiKey = await updateUserAPIKeyLimit(userId, req.params.keyId, req.body || {});
     res.send({ apiKey });
   } catch (e) {
-    res.status(e.status || 500).send({ error: e.message });
+    res.status(e.status || 500).send({ error: e.status && e.status < 500 ? e.message : 'Could not manage API keys.' });
   }
 });
 
@@ -789,7 +794,7 @@ router.put('/api_keys/:keyId', async (req, res) => {
     const apiKey = await updateUserAPIKeyLimit(userId, req.params.keyId, req.body || {});
     res.send({ apiKey });
   } catch (e) {
-    res.status(e.status || 500).send({ error: e.message });
+    res.status(e.status || 500).send({ error: e.status && e.status < 500 ? e.message : 'Could not manage API keys.' });
   }
 });
 
@@ -800,7 +805,7 @@ router.delete('/api_keys/:keyId', async (req, res) => {
     await deleteUserAPIKey(userId, req.params.keyId);
     res.send({ success: true });
   } catch (e) {
-    res.status(500).send({ error: e.message });
+    res.status(500).send({ error: 'Could not manage API keys.' });
   }
 });
 
@@ -811,7 +816,7 @@ router.delete('/api_keys', async (req, res) => {
     await deleteAllAPIKeysForUser(userId);
     res.send({ success: true });
   } catch (e) {
-    res.status(500).send({ error: e.message });
+    res.status(500).send({ error: 'Could not manage API keys.' });
   }
 });
 

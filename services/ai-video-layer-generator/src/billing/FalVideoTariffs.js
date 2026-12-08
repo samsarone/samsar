@@ -1,3 +1,4 @@
+import { HAPPY_WAN_MODEL, HAPPY_WAN_FAL_ENDPOINT, happyWanDuration } from '../base/HappyWan.js';
 import { isKlingV4Model, validateKlingV4Duration } from '../utils/KlingModel.js';
 import { buildSeedanceInputPayload } from '../base/SeeDanceListener.js';
 import { videoBillingError, videoBillingMode } from './VideoPricing.js';
@@ -8,7 +9,7 @@ import { falSoundEffectTariff } from './FalSoundEffectTariffs.js';
 // Keep the selected rate in each submitted receipt so a later deploy cannot
 // reprice a completed request. These URLs are the Fal model cards checked on
 // 2026-10-23; unsupported configurations must fail before queue.submit.
-export const FAL_VIDEO_TARIFF_VERSION = '2026-11-16';
+export const FAL_VIDEO_TARIFF_VERSION = '2026-12-08';
 const SNAPSHOT_2026_10_23 = '2026-10-23';
 const card = endpoint => `https://fal.ai/models/${endpoint}`;
 const entry = (endpoint, unit, rateUsd, verifiedOn = SNAPSHOT_2026_10_23) => Object.freeze({
@@ -60,11 +61,16 @@ const FAL_VIDEO_TARIFFS_2026_11_07 = Object.freeze({ ...FAL_VIDEO_TARIFFS_2026_1
     KLINGTXTTOVID4: entry('kling/v4/text-to-video', 'second', 0.157, '2026-11-07'),
 });
 
+const FAL_VIDEO_TARIFFS_2026_11_16 = Object.freeze({ ...FAL_VIDEO_TARIFFS_2026_11_07,
+    'SEEDANCE2.5FLASHI2V': entry('bytedance/seedance-2.5/flash/image-to-video', 'thousandVideoTokens', 0.014, '2026-11-16'),
+  });
+
 export const FAL_VIDEO_TARIFF_VERSIONS = Object.freeze({
   '2026-10-23': FAL_VIDEO_TARIFFS_2026_10_23,
   '2026-11-07': FAL_VIDEO_TARIFFS_2026_11_07,
-  '2026-11-16': Object.freeze({ ...FAL_VIDEO_TARIFFS_2026_11_07,
-    'SEEDANCE2.5FLASHI2V': entry('bytedance/seedance-2.5/flash/image-to-video', 'thousandVideoTokens', 0.014, '2026-11-16'),
+  '2026-11-16': FAL_VIDEO_TARIFFS_2026_11_16,
+  '2026-12-08': Object.freeze({ ...FAL_VIDEO_TARIFFS_2026_11_16,
+    [HAPPY_WAN_MODEL]: entry(HAPPY_WAN_FAL_ENDPOINT, 'second', 0.10, '2026-12-08'),
   }),
   '2026-10-24': Object.freeze({ ...FAL_VIDEO_TARIFFS_2026_10_23,
     // The current listener does not send num_frames, resolution, or steps.
@@ -115,7 +121,7 @@ function whole(value, model, name) {
 }
 
 /** Construct from the exact options the model listener submits, before paid POST. */
-export function buildFalVideoSubmissionReceipt(payload = {}) {
+export function buildFalVideoSubmissionReceipt(payload = {}, submittedAt = Date.now()) {
   const { model } = payload;
   const tariff = falVideoTariff(model);
   if (!tariff) throw unavailable(model);
@@ -153,6 +159,12 @@ export function buildFalVideoSubmissionReceipt(payload = {}) {
   } else if (model === 'VEO' || model === 'VEOI2V') {
     quantity = positive(payload.duration ?? 8, model, 'duration');
     config.duration = quantity;
+  } else if (model === HAPPY_WAN_MODEL) {
+    quantity = happyWanDuration(payload.duration);
+    config.duration = quantity;
+    config.resolution = '720p';
+    // Fal's launch discount expires at midnight UTC. Seal the rate before submission.
+    if (submittedAt < Date.parse('2026-12-14T00:00:00Z')) rateUsd *= 0.5;
   } else if (model === 'HAPPYHORSEI2V') {
     const requested = Number(payload.duration ?? 5);
     quantity = [5, 10, 15].find(value => value >= requested) || 15;

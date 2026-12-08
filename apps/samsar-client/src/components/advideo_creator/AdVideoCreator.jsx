@@ -1,4 +1,4 @@
-import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
+import { useProjectAssistant } from '../../hooks/useProjectAssistant.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -50,9 +50,8 @@ export default function AdVideoCreator() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Assistant / Chatbot states
-  const [sessionMessages, setSessionMessages] = useState([]);
-  const [isAssistantQueryGenerating, setIsAssistantQueryGenerating] = useState(false);
-  const assistantRequestGuard = useAssistantRequestGuard(id);
+  const { assistantRequestGuard, sessionMessages, setSessionMessages,
+    isAssistantQueryGenerating, setIsAssistantQueryGenerating } = useProjectAssistant(id);
 
   // Generation states
   const [isGenerationPending, setIsGenerationPending] = useState(false);

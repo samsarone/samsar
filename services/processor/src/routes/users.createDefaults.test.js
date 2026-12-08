@@ -46,6 +46,7 @@ test('Create defaults persist for the authenticated account and survive a separa
   t.mock.method(User, 'findOneAndUpdate', async (filter, update) => {
     assert.equal(filter._id, String(stored._id));
     assert.equal(filter['createDefaults.duration'], null);
+    assert.equal(filter['createDefaults.subtitleLanguage'], null);
     stored = { ...stored, ...update.$set };
     const doc = User.hydrate(stored);
     await doc.validate();
@@ -60,7 +61,7 @@ test('Create defaults persist for the authenticated account and survive a separa
   assert.equal(saves, 0);
 
   const saved = response();
-  await route('PUT')({ method: 'PUT', headers, body: { userId: 'another-user', createDefaults: { ...SYSTEM_CREATE_DEFAULTS, duration: 30, aspectRatio: '9:16', enableSubtitles: true } } }, saved);
+  await route('PUT')({ method: 'PUT', headers, body: { userId: 'another-user', createDefaults: { ...SYSTEM_CREATE_DEFAULTS, duration: 30, aspectRatio: '9:16', enableSubtitles: true, subtitleLanguage: 'th-TH' } } }, saved);
   assert.equal(saved.code, 200);
   assert.equal(saves, 1);
   assert.equal(stored.selectedInferenceModel, 'gpt-6.2-astra');
@@ -70,6 +71,7 @@ test('Create defaults persist for the authenticated account and survive a separa
   await route('GET')({ method: 'GET', headers }, reloaded);
   assert.deepEqual(reloaded.body, saved.body);
   assert.equal(reloaded.body.createDefaults.duration, 30);
+  assert.equal(reloaded.body.createDefaults.subtitleLanguage, 'th');
   assert.match(reloaded.headers['Cache-Control'], /no-store/);
 });
 

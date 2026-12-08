@@ -1,3 +1,4 @@
+import { isMusicVideoScene } from '../utils/MusicVideoSceneRequests.js';
 import { providerRequestFetch } from '../utils/ProviderNetworkTransport.js';
 import { GoogleAuth } from 'google-auth-library';
 import { sealStaticVideoSubmission } from '../billing/StaticVideoSubmission.js';
@@ -207,6 +208,7 @@ function normalizeBoolean(value, defaultValue = false) {
 }
 
 function shouldGenerateAudio(payload = {}) {
+  if (isMusicVideoScene(payload)) return false;
   return (
     normalizeBoolean(payload.generateAudio, false) ||
     normalizeBoolean(payload.generate_audio, false) ||
@@ -358,6 +360,7 @@ async function buildVeoImagePayload(value) {
 }
 
 export const __testOnly__ = {
+  buildVeoRequest,
   buildVeoImagePayload,
   resolveMountedImagePath,
 };

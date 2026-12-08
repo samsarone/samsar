@@ -255,7 +255,7 @@ async function saveBufferToFile(buffer) {
   let baseAssetsPath;
 
   if (usesLocalAssetStorage()) {
-    baseAssetsPath = '/assets/generations';
+    baseAssetsPath = path.join(process.env.SAMSAR_ASSETS_ROOT || '/assets', 'generations');
   } else {
     const pwd = process.cwd();
     baseAssetsPath = path.join(pwd, '..', 'samsar_processor', 'assets', 'generations');

@@ -95,3 +95,11 @@ it('cancels image downloads when switching from timeline to completed result', a
   expect(images.every(image => !image.getAttribute('src'))).toBe(true);
   expect(container.querySelector('.vidgenie-preview-frame')).toHaveStyle({ aspectRatio: '9 / 16' });
 });
+
+it('uses the saved square frame when a render status omits the aspect ratio', () => {
+  const { container } = render(view({ videoLink: 'https://media.example/square.mp4',
+    rawSessionDetails: { _id: 'square', aspectRatio: '1:1' },
+    generationStatusDetails: { status: 'COMPLETED', session: { id: 'square' } },
+  }));
+  expect(container.querySelector('.vidgenie-preview-frame-square')).toHaveStyle({ aspectRatio: '1 / 1' });
+});

@@ -11,10 +11,12 @@ export function imageAttempt(payload = {}) {
  * Save their local result and immutable billing identity before marking the
  * provider request complete, so recovery never regenerates a paid image. */
 export async function checkpointImageResult(payload, result, dependencies = {}) {
-  if (imageBillingMode(payload, dependencies.env || process.env) !== 'adapter') return result;
-  result.imageBillingCallId ||= imageCallId(payload, result);
+  const billedByAdapter = imageBillingMode(payload, dependencies.env || process.env) === 'adapter';
+  if (!billedByAdapter && payload.pipelineType !== 'T2MV') return result;
+  if (billedByAdapter) result.imageBillingCallId ||= imageCallId(payload, result);
   try {
-    await (dependencies.Model || ImageGeneration).updateOne({ _id: payload._id }, { $set: {
+    await (dependencies.Model || ImageGeneration).updateOne({ _id: payload._id,
+      ...(payload.pipelineType === 'T2MV' && { musicVideoPublishedAt: null }) }, { $set: {
       imageBillingSavedResult: { attempt: imageAttempt(payload), result },
       imageDeliveryPending: true, expireAt: null,
     } });

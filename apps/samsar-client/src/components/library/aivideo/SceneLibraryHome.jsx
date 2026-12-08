@@ -148,7 +148,6 @@ export default function SceneLibraryHome(props) {
 
           <input
             type="text"
-            data-help-target="account-scene-search"
             placeholder={uiText("Search")}
             value={searchTerm}
             onChange={handleSearchChange}

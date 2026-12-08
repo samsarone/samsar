@@ -19,12 +19,12 @@ vi.mock('../../src/hooks/useAudioProviderAvailability.js', () => ({ useAudioProv
 
 const systemDefaults = {
   inferenceModel: 'claude-opus-5.5', imageModel: 'GPTIMAGE2.5', videoModel: 'KLINGIMGTOVID4',
-  inferenceEffort: 'high', duration: 30, aspectRatio: '16:9', enableSubtitles: false,
+  inferenceEffort: 'high', duration: 30, aspectRatio: '16:9', enableSubtitles: false, subtitleLanguage: '',
 };
 
 beforeEach(() => {
   setUiLanguage('en');
-  fixture.user = { _id: 'owner', username: 'Creator', selectedInferenceModel: 'gpt-6.2-astra', agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' };
+  fixture.user = { _id: 'owner', username: 'Creator', selectedInferenceModel: 'gpt-6.2-astra', agentImageModel: 'SEEDREAM', agentVideoModel: 'VEO3.1I2VFAST' };
   fixture.setUser.mockReset();
   fixture.deployment = { isStandaloneDeployment: false, isLoading: false };
   fixture.inference = { isLoading: false, inferenceModelOptions: [
@@ -44,7 +44,7 @@ async function mount() {
 }
 
 it('loads account Create defaults without changing the other editor preferences', async () => {
-  const saved = { ...systemDefaults, duration: 90, aspectRatio: '9:16', enableSubtitles: true };
+  const saved = { ...systemDefaults, duration: 90, aspectRatio: '9:16', enableSubtitles: true, subtitleLanguage: 'ja' };
   axios.get.mockResolvedValue({ data: { createDefaults: saved } });
   await mount();
   expect(axios.get).toHaveBeenCalledWith(expect.stringContaining('/users/create_defaults'), expect.objectContaining({ headers: { Authorization: 'Bearer test' } }));
@@ -52,6 +52,7 @@ it('loads account Create defaults without changing the other editor preferences'
   expect(screen.getByRole('combobox', { name: 'Duration' })).toHaveValue('90');
   expect(screen.getByRole('combobox', { name: 'Aspect ratio' })).toHaveValue('9:16');
   expect(screen.getByRole('checkbox', { name: 'Enable subtitles' })).toBeChecked();
+  expect(screen.getByRole('combobox', { name: 'Subtitle language' })).toHaveValue('ja');
   expect(screen.getByRole('button', { name: 'Save defaults' })).toBeDisabled();
   expect(axios.put).not.toHaveBeenCalled();
   expect(fixture.setUser).not.toHaveBeenCalled();
@@ -61,13 +62,16 @@ it('persists models and render settings then updates the shared profile', async 
   await mount();
   fireEvent.change(screen.getByRole('combobox', { name: 'Text model' }), { target: { value: 'gpt-6.2-astra' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Image model' }), { target: { value: 'SEEDREAM' } });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Video model' }), { target: { value: 'RUNWAYML' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Video model' }), { target: { value: 'VEO3.1I2VFAST' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: '60' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Aspect ratio' }), { target: { value: '9:16' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Reasoning effort' }), { target: { value: 'xhigh' } });
+  expect(screen.queryByRole('combobox', { name: 'Subtitle language' })).toBeNull();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Enable subtitles' }));
+  expect(screen.getByRole('combobox', { name: 'Subtitle language' })).toHaveValue('');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Subtitle language' }), { target: { value: 'th' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
-  const expected = { inferenceModel: 'gpt-6.2-astra', imageModel: 'SEEDREAM', videoModel: 'RUNWAYML', duration: 60, aspectRatio: '9:16', inferenceEffort: 'xhigh', enableSubtitles: true };
+  const expected = { inferenceModel: 'gpt-6.2-astra', imageModel: 'SEEDREAM', videoModel: 'VEO3.1I2VFAST', duration: 60, aspectRatio: '9:16', inferenceEffort: 'xhigh', enableSubtitles: true, subtitleLanguage: 'th' };
   await waitFor(() => expect(axios.put).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('/users/create_defaults'), { createDefaults: expected }, { headers: { Authorization: 'Bearer test' } }));
   expect(fixture.setUser).toHaveBeenCalledExactlyOnceWith({ ...fixture.user, createDefaults: expected, hasSavedCreateDefaults: true });
   expect(screen.getByRole('status')).toHaveTextContent('Create defaults saved.');
@@ -114,7 +118,7 @@ it('ignores a slow save response after the signed-in account changes', async () 
 it('blocks saving a stale square aspect ratio when the chosen video model does not support it', async () => {
   axios.get.mockResolvedValue({ data: { createDefaults: { ...systemDefaults, aspectRatio: '1:1' } } });
   await mount();
-  fireEvent.change(screen.getByRole('combobox', { name: 'Video model' }), { target: { value: 'RUNWAYML' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Video model' }), { target: { value: 'VEO3.1I2VFAST' } });
   expect(screen.getByRole('alert')).toHaveTextContent('Choose an aspect ratio supported by both');
   expect(screen.getByRole('button', { name: 'Save defaults' })).toBeDisabled();
   expect(within(screen.getByRole('combobox', { name: 'Aspect ratio' })).getByRole('option', { name: '1:1' })).toBeDisabled();
@@ -144,13 +148,13 @@ it('supports Gemini variants and hides inapplicable reasoning effort', async () 
 it('lists priced supported video models and excludes the unsupported custom video runner', async () => {
   await mount();
   const video = screen.getByRole('combobox', { name: 'Video model' });
-  expect(within(video).getByRole('option', { name: 'RunwayML Gen 4.5' })).toBeInTheDocument();
+  expect(within(video).getByRole('option', { name: 'VEO3.1 Fast Img2Vid' })).toBeInTheDocument();
   expect(within(video).getByRole('option', { name: 'Kling 4 Img2Vid' })).toBeInTheDocument();
   expect(within(video).queryByRole('option', { name: 'Custom Image to Video' })).toBeNull();
 });
 
 it('preserves unavailable standalone choices and blocks saving until supported models are chosen', async () => {
-  fixture.deployment = { isStandaloneDeployment: true, isLoading: false, textToVideoImageModelValues: ['SEEDREAM'], textToVideoVideoModelValues: ['RUNWAYML'] };
+  fixture.deployment = { isStandaloneDeployment: true, isLoading: false, textToVideoImageModelValues: ['SEEDREAM'], textToVideoVideoModelValues: ['VEO3.1I2VFAST'] };
   await mount();
   expect(screen.getByRole('alert')).toHaveTextContent('One or more saved models are unavailable.');
   expect(screen.getByRole('button', { name: 'Save defaults' })).toBeDisabled();

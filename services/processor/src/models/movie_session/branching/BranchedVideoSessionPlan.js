@@ -246,7 +246,7 @@ function getDocumentId(value) {
  */
 export function buildBranchedVideoSessionPlan(movieResourceList, {
   branchingMeta = null,
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   framesPerSecond = undefined,
   requestedDuration = null,
   validateMovieResourceList,

@@ -80,6 +80,7 @@ test('a raw Alibaba key enables native Qwen and Alibaba media models', () => {
   assert.deepEqual(result.models, [
     'gpt-6.2-astra',
     'QWEN3.8',
+    'HAPPYWANI2V',
     'HAPPYHORSEI2V',
     'WAN2.7PRO',
     'QWENIMAGE3PRO',
@@ -670,6 +671,7 @@ test('GMICloud and FAL availability is a union with shared-model adapter prefere
       'WAN2.7PRO',
       'SEEDANCEI2V',
       'COSMOS3SUPERI2V',
+      'HAPPYWANI2V',
       'HAPPYHORSEI2V',
       'SEEDANCE2.0I2V',
       'SEEDANCE2.5I2V',
@@ -878,7 +880,7 @@ test('FAL runtime enrichment exposes Wan2.7 Pro, Happy Horse, and Seedance media
   const result = mergeRuntimeInferenceDeploymentAvailability({});
 
   assert.deepEqual(result.providers, ['fal']);
-  assert.deepEqual(result.models, ['WAN2.7PRO', 'HAPPYHORSEI2V', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'SEEDREAM', 'KLINGIMAGE4', 'KLINGIMGTOVID4', 'KLINGTXTTOVID4']);
+  assert.deepEqual(result.models, ['WAN2.7PRO', 'HAPPYWANI2V', 'HAPPYHORSEI2V', 'SEEDANCE2.0I2V', 'SEEDANCE2.5I2V', 'SEEDANCE2.5FLASHI2V', 'SEEDREAM', 'KLINGIMAGE4', 'KLINGIMGTOVID4', 'KLINGTXTTOVID4']);
   assert.deepEqual(result.actions, ['image', 'video']);
 });
 

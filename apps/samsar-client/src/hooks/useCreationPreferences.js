@@ -9,8 +9,8 @@ const api = import.meta.env.VITE_PROCESSOR_API || 'http://localhost:3002';
 const guestKey = 'samsarGuestCreationDefaults';
 const pendingWrites = new Map();
 
-function readGuestDefaults() {
-  try { return JSON.parse(localStorage.getItem(guestKey) || '{}'); }
+function readLocalDefaults(key) {
+  try { return JSON.parse(localStorage.getItem(key) || '{}'); }
   catch { return {}; }
 }
 
@@ -40,6 +40,8 @@ export function useCreationPreferences(user, defaultTextModel, vidgenieMode) {
   const [edit, setEdit] = useState(null);
   const sequence = useRef(0);
   const owner = user?._id || null;
+  // External Studio accounts have no access to internal account settings.
+  const localKey = user?.isExternalUser && owner ? `samsarExternalCreationDefaults:${owner}` : !owner ? guestKey : null;
   const current = edit?.owner === owner ? edit.fields : {};
   const localValues = {};
   for (const [field, selection] of Object.entries(current)) {
@@ -54,7 +56,7 @@ export function useCreationPreferences(user, defaultTextModel, vidgenieMode) {
   const { imageListVideoModel, ...legacy } = vidgenieMode && !user?.hasSavedCreateDefaults && snapshot?.owner === owner
     ? snapshot?.values || {} : {};
   if (vidgenieMode === 'I2V' && imageListVideoModel) legacy.videoModel = imageListVideoModel;
-  const inherited = owner ? { ...user.createDefaults, ...legacy } : readGuestDefaults();
+  const inherited = { ...user?.createDefaults, ...legacy, ...(localKey ? readLocalDefaults(localKey) : {}) };
   const defaults = resolveCreateDefaults({ ...user, createDefaults: { ...inherited, ...localValues } }, defaultTextModel);
 
   function savePreferences(changes) {
@@ -73,8 +75,8 @@ export function useCreationPreferences(user, defaultTextModel, vidgenieMode) {
         return { owner, fields };
       });
     }
-    if (!owner) {
-      try { localStorage.setItem(guestKey, JSON.stringify({ ...readGuestDefaults(), ...changes })); }
+    if (localKey) {
+      try { localStorage.setItem(localKey, JSON.stringify({ ...readLocalDefaults(localKey), ...changes })); }
       catch { finish(true); }
       return;
     }

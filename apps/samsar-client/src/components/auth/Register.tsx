@@ -109,7 +109,6 @@ export default function Register(props) {
 
       <button
         type="button"
-        data-help-target="register-google"
         onClick={handleRegisterWithGoogle}
         className={`flex items-center justify-center w-full rounded-lg py-2.5 text-sm transition focus:outline-none focus:ring-2 focus:ring-[#f6c453]/65 ${googleButtonClasses}`}
         aria-label={uiText("Register with Google")}

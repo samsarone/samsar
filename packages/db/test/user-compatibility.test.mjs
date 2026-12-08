@@ -44,7 +44,7 @@ test('the processor assigns identities to new API keys and validates incomplete 
   assert.equal(unknown.validateSync().errors.createDefaults.reason.name, 'StrictModeError');
 });
 
-test('ordinary User queries preserve the wallet-marker projection in each service', async t => {
+test('ordinary User queries exclude API keys and preserve each service’s wallet projection', async t => {
   const hiddenHostedWallet = { creditOperationMarkers: 0, hostedAgentCreditMutations: 0 };
   const hiddenUsageWallet = { generationCreditDebitReservations: 0 };
   for (const [service, expected] of [
@@ -54,11 +54,11 @@ test('ordinary User queries preserve the wallet-marker projection in each servic
   ]) {
     const User = users(t, service);
     t.mock.method(User.collection, 'findOne', async (_filter, options) => {
-      assert.deepEqual(options.projection ?? {}, expected, service);
+      assert.deepEqual(options.projection ?? {}, { ...expected, userApiKeys: 0 }, service);
       return null;
     });
     t.mock.method(User.collection, 'find', (_filter, options) => {
-      assert.deepEqual(options.projection ?? {}, expected, service);
+      assert.deepEqual(options.projection ?? {}, { ...expected, userApiKeys: 0 }, service);
       return { toArray: async () => [] };
     });
     await User.findOne({ email: 'test@example.invalid' }).lean();
@@ -88,5 +88,16 @@ test('image and video settlements explicitly load the individual debit marker af
     const replay = await User.findOne({ _id: userId }, projection).lean();
     assert.deepEqual(hydrated.generationCreditDebitReservations, replay.generationCreditDebitReservations);
     assert.equal(replay.generationCreditDebitReservations.retryHash.amount, 7);
+  }
+});
+
+test('a processor account serializes without credentials even after an explicit key selection', t => {
+  const User = users(t, 'processor');
+  const user = new User({ password: 'pass', authenticationKey: 'bot-secret', verificationCode: 'code',
+    custom_adapters: { api_key: 'provider-secret' }, oauthRefreshTokens: [{ tokenHash: 'token-hash' }],
+    userApiKeys: [{ apiKey: 'legacy-secret', apiKeyHash: 'digest', maskedKey: '••••1234' }] });
+  const result = JSON.parse(JSON.stringify(user));
+  for (const field of ['userApiKeys', 'custom_adapters', 'password', 'authenticationKey', 'oauthRefreshTokens', 'verificationCode']) {
+    assert.equal(Object.hasOwn(result, field), false, field);
   }
 });

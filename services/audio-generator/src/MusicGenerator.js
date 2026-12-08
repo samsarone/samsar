@@ -7,6 +7,7 @@ import { dispatchSpeechRequest} from './speech/SpeechRequestDispatcher.js';
 import { processAvatarVoiceoverSpeechRequest } from './speech/AvatarVoiceoverSpeech.js';
 
 import { dispatchAndProcessMusicRequest} from './music/MusicDispatcher.js';
+import { musicVideoSessions } from './music/MusicVideoSessions.js';
 import { markAudioGenerationAsFailed } from './music/audioUtils.js';
 
 
@@ -47,12 +48,22 @@ async function getTimeout(ms) {
 
 async function checkForPendingRequestsAndGenerate() {
   await getDBConnectionString();
-  await recoverExpiredAudioSubmissions({ markFailed: markAudioGenerationAsFailed });
+  const sessions = await musicVideoSessions();
+  const pipelineFilter = sessions ? {} : { pipelineType: { $ne: 'T2MV' } };
+  if (sessions) {
+    try {
+      await sessions.recover();
+    } catch (error) {
+      console.error('Could not reconcile music-video audio sessions', error);
+    }
+  }
+  await recoverExpiredAudioSubmissions({ markFailed: markAudioGenerationAsFailed, pipelineFilter });
   const admission = await networkOutageCircuit.gate();
 
   const staleLockCutoff = new Date(Date.now() - 5 * 60 * 1000);
   await AudioGeneration.updateMany(
     {
+      ...pipelineFilter,
       rowLocked: true,
       updatedAt: { $lt: staleLockCutoff },
       status: { $in: ['INIT', 'PENDING'] },
@@ -66,6 +77,7 @@ async function checkForPendingRequestsAndGenerate() {
   );
 
   const pendingAudioGenerationRequests = await AudioGeneration.find({
+    ...pipelineFilter,
     rowLocked: false,
     // Accepted work can poll/download even while new submissions cool down.
     status: { $in: admission.allowed ? ['INIT', 'PENDING'] : ['PENDING'] },
@@ -96,7 +108,7 @@ async function checkForPendingRequestsAndGenerate() {
   for (const chunk of chunks) {
     await Promise.all(chunk.map(async (audioGenerationRequest) => {
       try {
-        if (!await canDispatchAudioRequest(audioGenerationRequest)) {
+        if (!await canDispatchAudioRequest(audioGenerationRequest, { musicVideoStore: sessions })) {
           await AudioGeneration.updateOne({ _id: audioGenerationRequest._id, rowLocked: true }, { $set: { rowLocked: false } });
           return;
         }
@@ -168,7 +180,7 @@ async function checkForPendingRequestsAndGenerate() {
           });
           return;
         }
-        await AudioGeneration.deleteOne({ _id: audioGenerationRequest._id });
+        if (audioGenerationRequest.pipelineType !== 'T2MV') await AudioGeneration.deleteOne({ _id: audioGenerationRequest._id });
       }
     }));
   }

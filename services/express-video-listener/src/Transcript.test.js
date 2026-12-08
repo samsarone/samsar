@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { __testOnly__ } from './Transcript.js';
+import { __testOnly__, transcribeWithWordAlignment } from './Transcript.js';
 
 test('translated subtitle context ignores auto audio values and compares concrete languages', () => {
   const context = __testOnly__.getTranslatedSubtitleContext(
@@ -447,6 +447,62 @@ function createStreamTracker() {
     },
   };
 }
+
+test('strict alignment returns performed words and lyrics from a timestamp-capable transcription', async () => {
+  const streams = createStreamTracker();
+  const result = await transcribeWithWordAlignment('fixture.mp3', {}, {
+    openaiClient: createTranscriptionClient(async payload => {
+      assert.equal(payload.model, 'whisper-1');
+      assert.deepEqual(payload.timestamp_granularities, ['word']);
+      assert.equal(payload.response_format, 'verbose_json');
+      assert.equal(payload.prompt, undefined);
+      assert.equal(payload.language, undefined);
+      return { text: 'Sing!', duration: 2.5, segments: [{ words: [{ word: 'Sing', start: 0.2, end: 1.2 }] }] };
+    }),
+    transcriptionModel: 'gpt-4o-transcribe', wordTimestampModel: 'whisper-1',
+    recordUsageLog: async () => {}, createReadStream: streams.createReadStream,
+  });
+  assert.equal(result.transcriptText, 'Sing!');
+  assert.equal(result.durationSeconds, 2.5);
+  assert.deepEqual(result.words, [{ word: 'Sing', start: 0.2, end: 1.2, case: 'success' }]);
+  assert.equal(streams.streams.length, 1);
+  assert.equal(streams.streams[0].destroyed, true);
+});
+
+test('strict alignment rejects segment-only or partial timings and propagates provider failures', async () => {
+  for (const reply of [
+    { text: 'A line', segments: [{ text: 'A line', start: 0, end: 2 }] },
+    { words: [{ word: 'A', start: 0, end: 0.5 }, { word: 'line', start: 0.5 }] },
+    new Error('fixture provider unavailable'),
+  ]) {
+    const streams = createStreamTracker();
+    await assert.rejects(transcribeWithWordAlignment('fixture.mp3', {}, {
+      openaiClient: createTranscriptionClient(async () => {
+        if (reply instanceof Error) throw reply;
+        return reply;
+      }),
+      transcriptionModel: 'whisper-1', wordTimestampModel: 'whisper-1',
+      recordUsageLog: async () => {}, createReadStream: streams.createReadStream,
+    }), reply instanceof Error ? /fixture provider unavailable/ : /no explicit word timestamps/);
+    assert.equal(streams.streams.length, 1);
+    assert.ok(streams.streams[0].destroyed);
+  }
+});
+
+test('Whisper uses the provided lyric hint and returns its own performed words for verification', async () => {
+  const result = await transcribeWithWordAlignment('fixture.mp3', {}, {
+    transcriptHint: 'Stay here!', transcriptionModel: 'whisper-1',
+    openaiClient: createTranscriptionClient(async payload => {
+      assert.equal(payload.prompt, 'Stay here!');
+      assert.equal(payload.model, 'whisper-1');
+      assert.deepEqual(payload.timestamp_granularities, ['word']);
+      return { text: 'Stay', words: [{ word: 'Stay', start: 1, end: 2 }] };
+    }),
+    recordUsageLog: async () => {}, createReadStream: createStreamTracker().createReadStream,
+  });
+  assert.equal(result.transcriptText, 'Stay');
+  assert.equal(result.words.length, 1);
+});
 
 test('GPT-4o transcription skips unsupported verbose JSON and uses Whisper for word timing', async (t) => {
   t.mock.method(console, 'info', () => {});

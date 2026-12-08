@@ -11,6 +11,16 @@ delete process.env.SAMSAR_DOCKER_AUDIO_PROVIDER_ROUTING_ENABLED;
 
 const { resolveMusicProvider } = await import('./MusicProviderResolver.js');
 
+test('production uses native ElevenLabs for new music and retains the adapter for submitted jobs', t => {
+  const previous = process.env.SAMSAR_DEPLOYMENT_EDITION;
+  t.after(() => { if (previous === undefined) delete process.env.SAMSAR_DEPLOYMENT_EDITION; else process.env.SAMSAR_DEPLOYMENT_EDITION = previous; });
+  process.env.SAMSAR_DEPLOYMENT_EDITION = 'production';
+  const music = { model: 'ELEVENLABS_MUSIC', pipelineType: 'T2MV' };
+  assert.equal(resolveMusicProvider({ ...music, status: 'INIT' }), 'elevenlabs');
+  assert.equal(resolveMusicProvider({ ...music, status: 'INIT', externalAudioApiRequest: true }), 'elevenlabs');
+  assert.equal(resolveMusicProvider({ ...music, status: 'PENDING', generationId: 'issued', submittedAdapter: 'fal' }), 'fal');
+});
+
 test('keeps Docker ELEVENLABS_MUSIC routing ElevenLabs-first for external installs', () => {
   assert.equal(
     resolveMusicProvider({

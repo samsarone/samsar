@@ -1,5 +1,5 @@
 import { normalizeKlingModelKey } from '../../utils/KlingModel.mjs';
-import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
+import { useProjectAssistant } from '../../hooks/useProjectAssistant.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -130,10 +130,9 @@ export default function QuickEditor() {
   const [showTheme, setShowTheme] = useState(false);
   const [musicPrompt] = useState('');
   const [theme] = useState('');
-  const [sessionMessages, setSessionMessages] = useState([]);
   useState(false);
-  const [isAssistantQueryGenerating, setIsAssistantQueryGenerating] = useState(false);
-  const assistantRequestGuard = useAssistantRequestGuard(id);
+  const { assistantRequestGuard, sessionMessages, setSessionMessages,
+    isAssistantQueryGenerating, setIsAssistantQueryGenerating } = useProjectAssistant(id);
   useState(false);
 
   const { colorMode } = useColorMode();

@@ -24,6 +24,7 @@ const UserContext = createContext({
   setUser: () => {},
   getUser: () => {},
   setUserApi: () => {},
+  applySavedAssistantModel: () => {},
   resetUser: () => {},
   getUserAPI: () => null,
   userFetching: false,
@@ -55,6 +56,10 @@ export const UserProvider = ({ children }) => {
   const applySavedCreateDefaults = useCallback((userId, createDefaults) => {
     setUserState((profile) => profile?._id === userId
       ? { ...profile, createDefaults, hasSavedCreateDefaults: true } : profile);
+  }, []);
+
+  const applySavedAssistantModel = useCallback((userId, selectedAssistantModel) => {
+    setUserState(profile => profile?._id === userId ? { ...profile, selectedAssistantModel } : profile);
   }, []);
 
   const resetUser = useCallback(() => {
@@ -122,6 +127,7 @@ export const UserProvider = ({ children }) => {
         resetUser,
         setUser,
         applySavedCreateDefaults,
+        applySavedAssistantModel,
         userFetching,
         userInitiated,
         userLoadFailed,

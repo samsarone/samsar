@@ -34,8 +34,8 @@ function Fixture({ content, external, launched }) {
     <output>{location.pathname + location.hash}</output>
   </>;
 }
-function mount(props) {
-  const view = next => <MemoryRouter initialEntries={['/create']}><Fixture {...next} /></MemoryRouter>;
+function mount(props, pathname = '/create') {
+  const view = next => <MemoryRouter initialEntries={[pathname]}><Fixture {...next} /></MemoryRouter>;
   const result = render(view(props));
   return next => result.rerender(view(next));
 }
@@ -110,6 +110,20 @@ it('offers the assistant after five idle minutes, only opens it on request, and 
   update({ launched, content: <button data-help-target="create-options">Options</button> });
   await tick();
   fireEvent.click(screen.getByRole('button', { name: labels.en.hide }));
+  await tick(5 * 60 * 1000);
+  expect(card()).toBeNull();
+});
+
+it.each(['/login', '/Register/', '/forgot_password', '/reset_password', '/extension-auth',
+  '/verify', '/verify_email', '/account/usage', '/account/images', '/account/sounds',
+  '/account/scenes', '/account/videos'])('leaves %s without a page tour', (path) => {
+  expect(stepsFor(path, user)).toEqual([]);
+});
+
+it('keeps sign-in quiet even when an assistant launcher is visible through the idle timeout', async () => {
+  mount({ content: <button data-help-target="login-google">Sign in with Google</button> }, '/login');
+  await tick(801);
+  expect(card()).toBeNull();
   await tick(5 * 60 * 1000);
   expect(card()).toBeNull();
 });

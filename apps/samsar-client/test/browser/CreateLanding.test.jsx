@@ -119,17 +119,18 @@ for (const theme of ['light', 'dark']) {
       expect(submitBounds.right).toBeLessThanOrEqual(width);
       expect(axios.post).not.toHaveBeenCalled();
       expect(axios.get).not.toHaveBeenCalled();
-      const artwork = view.container.querySelector('.create-splash-artwork img');
-      await expect.poll(() => artwork.naturalWidth).toBeGreaterThan(0);
-      expect(artwork.currentSrc.includes('-portrait-')).toBe(width <= 640);
+      const header = view.container.querySelector('header.video-composer-header');
+      expect(header.querySelector('img, picture')).toBeNull();
+      expect(header.getBoundingClientRect().height).toBeLessThanOrEqual(64);
+      expect(header.getBoundingClientRect().width).toBeCloseTo(promptBounds.width, 0);
+      await expect.element(page.getByRole('link', { name: 'Change defaults', exact: true })).toHaveAttribute('href', '/account/settings/defaults');
       await page.screenshot({ path: `test-results/create-landing-${theme}-${width}.png` });
       const help = page.getByRole('button', { name: 'Video options', exact: true });
       await help.click();
       const guidance = page.getByRole('dialog', { name: 'Video options', exact: true });
       await expect.element(guidance).toBeVisible();
       await expect.element(guidance).toHaveTextContent('Saved defaults: 60s · 16:9');
-      await expect.element(guidance).toHaveTextContent('Your duration and aspect ratio choices are saved for future videos.');
-      await expect.element(page.getByRole('link', { name: 'Change defaults', exact: true })).toHaveAttribute('href', '/account/settings/defaults');
+      await expect.element(guidance).toHaveTextContent('Quick changes apply to this video.');
       const guidanceBounds = guidance.element().getBoundingClientRect();
       expect(guidanceBounds.left).toBeGreaterThanOrEqual(0);
       expect(guidanceBounds.right).toBeLessThanOrEqual(width);
@@ -155,7 +156,7 @@ it('submits the defaults from the visible form and opens the video progress rout
       inference_model: 'claude-fable-5.2',
       effort: 'high',
       image_model: 'GPTIMAGE2.5',
-      video_model: 'HAPPYHORSEI2V',
+      video_model: 'HAPPYWANI2V',
       duration: 60,
       aspect_ratio: '16:9',
       language: 'auto',
@@ -170,20 +171,17 @@ it('submits the defaults from the visible form and opens the video progress rout
   expect(sessionStorage.getItem('samsarCreatePrompt')).toBeNull();
 });
 
-it('opens video options with the keyboard and renders selected subtitles on mobile', async () => {
+it('opens video options with the keyboard and renders saved subtitles on mobile', async () => {
   await page.viewport(375, 812);
+  scenario.user.user.createDefaults = { enableSubtitles: true, subtitleLanguage: 'en' };
   mount('light');
   const options = page.getByRole('button', { name: 'Video options', exact: true });
   await expect.element(options).toBeVisible();
   options.element().focus();
   await userEvent.keyboard('{Enter}');
   const panel = page.getByRole('dialog', { name: 'Video options', exact: true });
-  const checkbox = panel.getByRole('checkbox', { name: 'Enable subtitles' });
-  await expect.element(checkbox).toHaveFocus();
-  await userEvent.keyboard(' ');
-  const language = panel.getByRole('combobox', { name: 'Subtitle language' });
-  await expect.element(language).toHaveValue('');
-  await language.selectOptions('en');
+  await expect.element(panel.getByRole('radio', { name: 'Landscape 16:9' })).toHaveFocus();
+  await expect.element(panel.getByRole('checkbox', { name: 'Enable subtitles' })).not.toBeInTheDocument();
   await userEvent.keyboard('{Escape}');
   await expect.element(options).toHaveFocus();
   await page.getByRole('textbox', { name: 'Describe your video' }).fill('A city at sunrise');

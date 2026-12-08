@@ -38,7 +38,7 @@ function buildSource(overrides = {}) {
     prompt: 'Create a quiet river journey.',
     duration: 20,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'KLINGIMGTOVID4',
     videoTone: 'grounded',
     speakerOptions: { openAISpeakers: ['nova'] },
     themeJson: {
@@ -75,7 +75,7 @@ function buildSource(overrides = {}) {
 }
 
 async function buildBranchedSource(overrides = {}) {
-  const source = buildSource({ videoGenerationModel: 'COSMOS3SUPERI2V' });
+  const source = buildSource({ videoGenerationModel: 'HAPPYWANI2V' });
   const generated = await generateBranchingNarrativeTree({
     sourceMovieResourceList: source.movieResourceList,
     themeJson: source.themeJson,
@@ -124,12 +124,12 @@ test('normalizes the canonical and camel narrative request id with optional mode
     input: {
       sessionId: SOURCE_ID,
       imageModel: 'GPTIMAGE2.5',
-      video_model: 'RUNWAYML',
+      video_model: 'KLINGIMGTOVID4',
     },
   }), {
     sourceRequestId: SOURCE_ID,
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'RUNWAYML',
+    videoModel: 'KLINGIMGTOVID4',
   });
 });
 
@@ -180,7 +180,7 @@ test('rejects source prompt or duration overrides and malformed model aliases', 
   assert.throws(
     () => normalizeNarrativeToVideoPayload({
       narrative_request_id: SOURCE_ID,
-      video_model: 'RUNWAYML',
+      video_model: 'KLINGIMGTOVID4',
       videoModel: 'VEO3.1I2V',
     }),
     (error) => error.code === 'CONFLICTING_VIDEO_MODEL' && error.status === 400,
@@ -198,18 +198,18 @@ test('resolves explicit models, then account preferences, then stable express de
   assert.deepEqual(resolveNarrativeToVideoModels({
     requestedImageModel: 'GPTIMAGE2.5',
     requestedVideoModel: 'VEO3.1I2V',
-    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' },
+    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'KLINGIMGTOVID4' },
   }), {
     imageModel: 'GPTIMAGE2.5',
     videoModel: 'VEO3.1I2V',
   });
 
   assert.deepEqual(resolveNarrativeToVideoModels({
-    sourceVideoModel: 'COSMOS3SUPERI2V',
-    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' },
+    sourceVideoModel: 'HAPPYWANI2V',
+    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'KLINGIMGTOVID4' },
   }), {
     imageModel: 'SEEDREAM',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
   });
 
   assert.deepEqual(resolveNarrativeToVideoModels({
@@ -221,24 +221,24 @@ test('resolves explicit models, then account preferences, then stable express de
 
   assert.deepEqual(resolveNarrativeToVideoModels({
     branched: true,
-    sourceVideoModel: 'COSMOS3SUPERI2V',
-    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' },
+    sourceVideoModel: 'HAPPYWANI2V',
+    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'KLINGIMGTOVID4' },
   }), {
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
   });
   assert.deepEqual(resolveNarrativeToVideoModels({
     branched: true,
-    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'RUNWAYML' },
+    user: { agentImageModel: 'SEEDREAM', agentVideoModel: 'KLINGIMGTOVID4' },
   }), {
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'COSMOS3SUPERI2V',
+    videoModel: 'HAPPYWANI2V',
   });
   assert.throws(
     () => resolveNarrativeToVideoModels({
       branched: true,
       requestedImageModel: 'SEEDREAM',
-      requestedVideoModel: 'COSMOS3SUPERI2V',
+      requestedVideoModel: 'HAPPYWANI2V',
     }),
     (error) => error.code === 'INVALID_BRANCHED_IMAGE_MODEL' && error.status === 400,
   );
@@ -255,7 +255,7 @@ test('resolves explicit models, then account preferences, then stable express de
     user: { agentImageModel: 'REMOVED_IMAGE_MODEL', agentVideoModel: 'REMOVED_VIDEO_MODEL' },
   }), {
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'RUNWAYML',
+    videoModel: 'HAPPYWANI2V',
   });
 
   assert.throws(
@@ -290,7 +290,7 @@ test('accepts settled singular and branched sources and rejects invalid source s
   assert.throws(
     () => validateNarrativeToVideoSourceRequest({
       ...branchedSource,
-      videoGenerationModel: 'RUNWAYML',
+      videoGenerationModel: 'KLINGIMGTOVID4',
     }),
     (error) => error.code === 'SOURCE_VIDEO_MODEL_NOT_BRANCHABLE' && error.status === 422,
   );
@@ -340,7 +340,7 @@ test('preflight derives branched billing duration from the canonical layer catal
     requestedDuration: singularSource.duration,
     estimatedOutroDuration: 8,
     preparedNarrativeArtifacts: singularSource,
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'KLINGIMGTOVID4',
     framesPerSecond: 24,
   }), 28);
 
@@ -348,7 +348,7 @@ test('preflight derives branched billing duration from the canonical layer catal
     requestedDuration: branchedSource.duration,
     estimatedOutroDuration: 8,
     preparedNarrativeArtifacts: branchedSource,
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'KLINGIMGTOVID4',
     framesPerSecond: 24,
   }), 38);
 });
@@ -365,7 +365,7 @@ test('branched submission preserves the tree and forwards branching metadata', a
       lean: async () => ({
         _id: USER_ID,
         agentImageModel: 'GPTIMAGE2.5',
-        agentVideoModel: 'RUNWAYML',
+        agentVideoModel: 'KLINGIMGTOVID4',
       }),
     }),
   }));
@@ -453,7 +453,7 @@ test('submission scopes the source to its owner and sends isolated prepared arti
     payload: {
       narrative_request_id: SOURCE_ID,
       image_model: 'GPTIMAGE2.5',
-      videoModel: 'RUNWAYML',
+      videoModel: 'KLINGIMGTOVID4',
       // The new branched-only field remains ignored for a singular source,
       // preserving this endpoint's existing linear behavior.
       aspectRatio: '1:1',
@@ -496,7 +496,7 @@ test('submission scopes the source to its owner and sends isolated prepared arti
     inferenceModel: source.inferenceModel,
     videoTone: source.videoTone,
     imageModel: 'GPTIMAGE2.5',
-    videoModel: 'RUNWAYML',
+    videoModel: 'KLINGIMGTOVID4',
     aspectRatio: '1:1',
     requestType: 'API',
     creditSource: 'narrative_to_video',
@@ -520,7 +520,7 @@ test('submission returns not found for an unowned source without starting the vi
       lean: async () => ({
         _id: USER_ID,
         agentImageModel: 'GPTIMAGE2.5',
-        agentVideoModel: 'RUNWAYML',
+        agentVideoModel: 'KLINGIMGTOVID4',
       }),
     }),
   }));
@@ -545,14 +545,14 @@ test('submission rejects a render model that differs from the speech-aware sourc
   let pipelineStarted = false;
 
   t.mock.method(NarrativeRequest, 'findOne', () => ({
-    lean: async () => buildSource({ videoGenerationModel: 'COSMOS3SUPERI2V' }),
+    lean: async () => buildSource({ videoGenerationModel: 'HAPPYWANI2V' }),
   }));
   t.mock.method(User, 'findById', () => ({
     select: () => ({
       lean: async () => ({
         _id: USER_ID,
         agentImageModel: 'GPTIMAGE2.5',
-        agentVideoModel: 'RUNWAYML',
+        agentVideoModel: 'KLINGIMGTOVID4',
       }),
     }),
   }));
@@ -562,7 +562,7 @@ test('submission rejects a render model that differs from the speech-aware sourc
       userId: USER_ID,
       payload: {
         narrative_request_id: SOURCE_ID,
-        video_model: 'RUNWAYML',
+        video_model: 'KLINGIMGTOVID4',
       },
       dependencies: {
         requestCreateVideoFromNarrativeArtifacts: async () => {

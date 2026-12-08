@@ -1136,7 +1136,6 @@ export default function MusicLibraryHome({
                 <FaSearch className={`shrink-0 text-sm ${mutedText}`} />
                 <input
                   type="text"
-                  data-help-target="account-audio-search"
                   placeholder={uiText("Search audio")}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}

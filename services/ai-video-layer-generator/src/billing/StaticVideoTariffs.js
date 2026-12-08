@@ -29,8 +29,7 @@ export const GMI_VIDEO_TARIFFS_2026_10_24 = Object.freeze({
 export function usesLegacyGmiReportedPricing(receipt = {}) {
   return receipt.adapter === 'gmicloud' && receipt.model === 'HAILUOPRO';
 }
-export const STATIC_VIDEO_TARIFF_VERSIONS = Object.freeze({
-  '2026-10-24': Object.freeze({
+const OCTOBER_TARIFFS = Object.freeze({
     runway: Object.freeze({ source: 'https://docs.dev.runwayml.com/guides/pricing/',
       gen45UsdPerSecond: 0.12 }),
     googleCloud: Object.freeze({ source: 'https://cloud.google.com/vertex-ai/generative-ai/pricing',
@@ -55,6 +54,12 @@ export const STATIC_VIDEO_TARIFF_VERSIONS = Object.freeze({
       }),
       happyHorseUsdPerSecond: Object.freeze({ '720P': 0.14, '1080P': 0.28 }),
       kling3ProUsdPerSecond: Object.freeze({ silent: 0.168, audio: 0.252 }) }),
+});
+export const STATIC_VIDEO_TARIFF_VERSIONS = Object.freeze({
+  '2026-10-24': OCTOBER_TARIFFS,
+  '2026-12-08': Object.freeze({ ...OCTOBER_TARIFFS,
+    alibabaCloud: Object.freeze({ ...OCTOBER_TARIFFS.alibabaCloud,
+      happyWan720UsdPerSecond: Object.freeze({ international: 0.10, global: 0.082513, china: 0.082513 }) }),
   }),
 });
 
@@ -70,7 +75,7 @@ function unavailable(receipt) {
   return videoBillingError(`Video ${receipt.adapter || '<missing>'}/${receipt.model || '<missing>'} has no verified static tariff for its submitted configuration.`);
 }
 
-export function buildStaticVideoReceipt(receipt = {}, version = STATIC_VIDEO_TARIFF_VERSION,
+export function buildStaticVideoReceipt(receipt = {}, version = receipt.model === 'happywan' ? '2026-12-08' : STATIC_VIDEO_TARIFF_VERSION,
   versions = STATIC_VIDEO_TARIFF_VERSIONS) {
   const tariff = versions[version]?.[receipt.adapter];
   if (!tariff) throw unavailable(receipt);
@@ -83,6 +88,8 @@ export function buildStaticVideoReceipt(receipt = {}, version = STATIC_VIDEO_TAR
     const audio = receipt.generateAudio ? 'audio' : 'silent';
     rateUsd = receipt.model.includes('-fast-') ? tariff.fastUsdPerSecond[receipt.resolution][audio]
       : tariff.standardUsdPerSecond[audio];
+  } else if (receipt.adapter === 'alibabaCloud' && receipt.model === 'happywan' && receipt.resolution === '720P') {
+    rateUsd = tariff.happyWan720UsdPerSecond?.[receipt.region];
   } else if (receipt.adapter === 'alibabaCloud' && receipt.model === 'happyhorse-1.1-i2v' && receipt.resolution === '720P') {
     rateUsd = tariff.happyHorse720UsdPerSecond[receipt.region];
   } else if (receipt.adapter === 'hailuo' && receipt.model === 'MiniMax-Hailuo-02' && receipt.resolution === '768P') {
@@ -117,7 +124,7 @@ export function buildStaticVideoReceipt(receipt = {}, version = STATIC_VIDEO_TAR
 }
 
 export function calculateStaticVideoUsd(receipt = {}, versions = STATIC_VIDEO_TARIFF_VERSIONS) {
-  const version = receipt.staticVideoTariffVersion || STATIC_VIDEO_TARIFF_VERSION;
+  const version = receipt.staticVideoTariffVersion || (receipt.model === 'happywan' ? '2026-12-08' : STATIC_VIDEO_TARIFF_VERSION);
   const expected = buildStaticVideoReceipt(receipt, version, versions);
   if (receipt.staticVideoTariffVersion && (receipt.tariffUnit !== expected.tariffUnit ||
       receipt.tariffRateUsd !== expected.tariffRateUsd || receipt.submittedQuantity !== expected.submittedQuantity)) {

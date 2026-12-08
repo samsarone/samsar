@@ -43,8 +43,8 @@ test('normalizes the create_single prompt, duration, and inference model aliases
       duration: 240,
       inference_model: 'QWEN3.8',
       inferenceModel: 'QWEN3.8',
-      video_model: 'RUNWAYML',
-      videoGenerationModel: 'RUNWAYML',
+      video_model: 'HAPPYWANI2V',
+      videoGenerationModel: 'HAPPYWANI2V',
     },
   );
 
@@ -63,8 +63,8 @@ test('normalizes the create_single prompt, duration, and inference model aliases
       inference_model: 'gpt-6.2-astra',
       inferenceModel: 'gpt-6.2-astra',
       effort: 'xhigh',
-      video_model: 'RUNWAYML',
-      videoGenerationModel: 'RUNWAYML',
+      video_model: 'HAPPYWANI2V',
+      videoGenerationModel: 'HAPPYWANI2V',
     },
   );
 });
@@ -73,11 +73,11 @@ test('normalizes and validates the video model used to size narrative speech', (
   const normalized = normalizeCreateSingleNarrativePayload({
     prompt: 'Make a concise film',
     duration: 30,
-    video_model: 'COSMOS3SUPERI2V',
+    video_model: 'KLINGIMGTOVID4',
   });
 
-  assert.equal(normalized.video_model, 'COSMOS3SUPERI2V');
-  assert.equal(normalized.videoGenerationModel, 'COSMOS3SUPERI2V');
+  assert.equal(normalized.video_model, 'KLINGIMGTOVID4');
+  assert.equal(normalized.videoGenerationModel, 'KLINGIMGTOVID4');
   assert.throws(
     () => normalizeCreateSingleNarrativePayload({
       prompt: 'Make a concise film',
@@ -90,8 +90,8 @@ test('normalizes and validates the video model used to size narrative speech', (
     () => normalizeCreateSingleNarrativePayload({
       prompt: 'Make a concise film',
       duration: 30,
-      video_model: 'RUNWAYML',
-      videoModel: 'COSMOS3SUPERI2V',
+      video_model: 'HAPPYWANI2V',
+      videoModel: 'KLINGIMGTOVID4',
     }),
     (error) => error.code === 'CONFLICTING_VIDEO_MODEL' && error.status === 400,
   );
@@ -241,7 +241,7 @@ test('skips full normalization after localized speech repair and preserves enric
     },
     rawNarrativeJson,
     movieResourceList: enrichedMovieResourceList,
-    videoGenerationModel: 'COSMOS3SUPERI2V',
+    videoGenerationModel: 'KLINGIMGTOVID4',
     inferenceModel: 'QWEN3.8',
     requestedDuration: 40,
     validateNarrative: () => {
@@ -328,16 +328,16 @@ test('submission persists the selected video model for model-aware speech genera
     payload: {
       prompt: 'Create a short journey.',
       duration: 30,
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'KLINGIMGTOVID4',
     },
     dependencies: {
       queueCreateSingleNarrativeRequest: (id) => queued.push(id),
     },
   });
 
-  assert.equal(createdDocument.videoGenerationModel, 'COSMOS3SUPERI2V');
+  assert.equal(createdDocument.videoGenerationModel, 'KLINGIMGTOVID4');
   assert.equal(createdDocument.minimumSceneCount, 3);
-  assert.equal(result.video_model, 'COSMOS3SUPERI2V');
+  assert.equal(result.video_model, 'KLINGIMGTOVID4');
   assert.deepEqual(queued, [requestId]);
 });
 
@@ -369,7 +369,7 @@ test('interactive-video narrative admission does not require a separate credit b
     payload: {
       prompt: 'Create the shared opening narrative.',
       duration: 30,
-      video_model: 'COSMOS3SUPERI2V',
+      video_model: 'KLINGIMGTOVID4',
     },
     billingPolicy: NARRATIVE_BILLING_POLICIES.INCLUDED_IN_INTERACTIVE_VIDEO_RATE,
     dependencies: { queueCreateSingleNarrativeRequest: () => true },
@@ -580,7 +580,7 @@ test('a recovered worker reuses persisted artifacts and an existing narrative de
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     themeJson: { style: ['cinematic'] },
     narrativeJson: { scenes: [{ visual: 'raw' }], sounds: [] },
@@ -665,7 +665,7 @@ test('an interactive-video singular stage records usage but never debits narrati
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     themeJson: { style: ['cinematic'] },
     narrativeJson: { scenes: [{ visual: 'raw' }], sounds: [] },
@@ -714,7 +714,7 @@ test('a worker fails closed when any persisted inference receipt cannot be bille
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     themeJson: { style: ['cinematic'] },
     narrativeJson: { scenes: [{ visual: 'raw' }], sounds: [] },
@@ -765,7 +765,7 @@ test('a fresh request with no available credits fails as 402 before inference', 
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     inferenceReceipts: [],
     billingStatus: 'PENDING',
@@ -816,7 +816,7 @@ test('a generation failure checkpoint is persisted before billing begins', async
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     inferenceReceipts: [],
     billingStatus: 'PENDING',
@@ -907,7 +907,7 @@ test('recovery of a failed generation reuses its billing snapshot without rerunn
     prompt: 'Make a film',
     duration: 30,
     inferenceModel: 'gpt-6.2-astra',
-    videoGenerationModel: 'RUNWAYML',
+    videoGenerationModel: 'HAPPYWANI2V',
     videoTone: 'grounded',
     inferenceReceipts,
     billingStatus: 'CHARGING',

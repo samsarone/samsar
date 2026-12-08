@@ -1,3 +1,4 @@
+import { HAPPY_WAN_MODEL, HAPPY_WAN_FAL_ENDPOINT, buildHappyWanInput } from './HappyWan.js';
 import { fal } from "@fal-ai/client";
 import { readProviderVideoResult } from '../utils/ProviderNetworkRecovery.js';
 
@@ -8,6 +9,10 @@ const HAPPY_HORSE_DURATION_OPTIONS = [5, 10, 15];
 fal.config({
   credentials: FAL_API_KEY
 });
+
+function falEndpoint(model) {
+  return model === HAPPY_WAN_MODEL ? HAPPY_WAN_FAL_ENDPOINT : HAPPY_HORSE_IMAGE_TO_VIDEO_LINK;
+}
 
 function normalizeHappyHorseDuration(duration) {
   const parsedDuration = Number(duration);
@@ -36,7 +41,7 @@ export async function generateHappyHorseImgToVideoLayer(payload) {
     duration = 5,
   } = payload;
 
-  const inputPayload = removeEmptyValues({
+  const inputPayload = payload.model === HAPPY_WAN_MODEL ? buildHappyWanInput(payload) : removeEmptyValues({
     image_url: startImage,
     prompt,
     resolution: "720p",
@@ -44,7 +49,7 @@ export async function generateHappyHorseImgToVideoLayer(payload) {
     enable_safety_checker: true,
   });
 
-  const submitResponse = await fal.queue.submit(HAPPY_HORSE_IMAGE_TO_VIDEO_LINK, {
+  const submitResponse = await fal.queue.submit(falEndpoint(payload.model), {
     input: inputPayload,
   });
 
@@ -62,14 +67,14 @@ export async function listenToPendingHappyHorseImgToVidRequests(payload) {
     throw new Error("Happy Horse polling called without a generationId.");
   }
 
-  const responseStatusData = await fal.queue.status(HAPPY_HORSE_IMAGE_TO_VIDEO_LINK, {
+  const responseStatusData = await fal.queue.status(falEndpoint(payload.model), {
     requestId: generationId,
     logs: true,
   });
 
   const responseStatus = responseStatusData.status;
   if (responseStatus === 'COMPLETED') {
-    const result = await readProviderVideoResult(() => fal.queue.result(HAPPY_HORSE_IMAGE_TO_VIDEO_LINK, {
+    const result = await readProviderVideoResult(() => fal.queue.result(falEndpoint(payload.model), {
       requestId: generationId
     }));
 

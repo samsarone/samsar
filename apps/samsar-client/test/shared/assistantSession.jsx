@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import AssistantHome from '../../src/components/assistant/AssistantHome.jsx';
+import { useProjectAssistant } from '../../src/hooks/useProjectAssistant.js';
 import { useAssistantRequestGuard } from '../../src/hooks/useAssistantRequestGuard.js';
 
 const mocks = vi.hoisted(() => ({
   user: { _id: 'owner' },
+  getUserAPI: vi.fn(),
+  applySavedAssistantModel: vi.fn(),
   options: [{ value: 'gpt-6.2-astra', label: 'GPT 6.2 Astra High' },
     { value: 'gpt-6.2-astra-xhigh', label: 'GPT 6.2 Astra XHigh' },
     { value: 'claude-opus-5.5', label: 'Claude Opus 5.5' },
@@ -17,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('axios', () => ({ default: { post: vi.fn() } }));
 vi.mock('../../src/contexts/ColorMode.jsx', () => ({ useColorMode: () => ({ colorMode: 'dark' }) }));
-vi.mock('../../src/contexts/UserContext.jsx', () => ({ useUser: () => ({ user: mocks.user, getUserAPI: vi.fn() }) }));
+vi.mock('../../src/contexts/UserContext.jsx', () => ({ useUser: () => ({ user: mocks.user, getUserAPI: mocks.getUserAPI, applySavedAssistantModel: mocks.applySavedAssistantModel }) }));
 vi.mock('../../src/utils/web.jsx', () => ({ getHeaders: () => ({ headers: { Authorization: 'test-auth' } }) }));
 vi.mock('../../src/hooks/useDeploymentModelAvailability.js', () => ({ useDeploymentModelAvailability: () => ({ primaryAdapterByModel: {} }) }));
 vi.mock('../../src/hooks/useInferenceModelAvailability.js', () => ({
@@ -30,21 +33,27 @@ const cleared = { data: { sessionDetails: { sessionMessages: [], sessionMessageG
 
 beforeEach(() => {
   mocks.user = { _id: 'owner' };
+  mocks.applySavedAssistantModel.mockImplementation((owner, value) => {
+    if (mocks.user._id === owner) mocks.user = { ...mocks.user, selectedAssistantModel: value };
+  });
   axios.post.mockReset();
   axios.post.mockResolvedValue(cleared);
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = vi.fn();
 });
 
 export function Conversation({ id = 'session-a', initialMessages = history, pending = false, subscribe = false, ...props }) {
-  const [messages, setMessages] = useState(initialMessages);
-  const [generating, setGenerating] = useState(pending);
-  const guard = useAssistantRequestGuard(id);
+  const { assistantRequestGuard: guard, sessionMessages: messages, setSessionMessages: setMessages,
+    isAssistantQueryGenerating: generating, setIsAssistantQueryGenerating: setGenerating } = useProjectAssistant(id);
+  useEffect(() => {
+    setMessages(initialMessages);
+    setGenerating(pending);
+  }, [initialMessages, pending, setMessages, setGenerating]);
   useEffect(() => {
     if (subscribe) guard.subscribe({ url: '/assistant-stream', onSnapshot: snapshot => {
       setMessages(snapshot.sessionMessages);
       setGenerating(snapshot.sessionMessageGenerationPending);
     } });
-  }, [guard, subscribe]);
+  }, [guard, subscribe, setMessages, setGenerating]);
   return <AssistantHome sessionId={id} sessionMessages={messages} isAssistantQueryGenerating={generating}
     onSessionMessagesChange={setMessages} onAssistantQueryGeneratingChange={setGenerating}
     onSessionCleared={guard.invalidate} submitAssistantQuery={vi.fn()} {...props} />;
@@ -132,11 +141,18 @@ it('uses the selected model as the header picker and retains an accessible clear
   expect(screen.getAllByRole('combobox')).toHaveLength(1);
   expect(modelPicker.closest('form')).toBeNull();
   expect(screen.queryByText('Get help with prompts, captions, titles, descriptions, or edits.')).not.toBeInTheDocument();
+  const draft = screen.getByRole('textbox');
+  fireEvent.change(draft, { target: { value: 'Keep this draft' } });
   fireEvent.keyDown(modelPicker, { key: 'ArrowDown' });
   fireEvent.click(screen.getByRole('option', { name: 'GPT 6.2 Astra XHigh' }));
   await waitFor(() => expect(axios.post).toHaveBeenCalledWith(expect.stringContaining('/users/update'),
     { selectedAssistantModel: 'gpt-6.2-astra-xhigh' }, { headers: { Authorization: 'test-auth' } }));
   expect(within(header).getByText('GPT 6.2 Astra XHigh')).toBeInTheDocument();
+  expect(mocks.getUserAPI).not.toHaveBeenCalled();
+  expect(mocks.applySavedAssistantModel).toHaveBeenCalledWith('owner', 'gpt-6.2-astra-xhigh');
+  expect(screen.getByRole('textbox')).toBe(draft);
+  expect(draft).toHaveValue('Keep this draft');
+  expect(screen.getByText('Old reply')).toBeInTheDocument();
 });
 
 it('shows successive SSE chunks in the popup before the response stream closes', async () => {
@@ -226,9 +242,11 @@ it('does not apply an old clear response after navigating to another session', a
   axios.post.mockReturnValueOnce(new Promise(done => { resolve = done; }));
   const { rerender } = render(<Conversation />);
   open(); requestClear(); confirmClear();
-  rerender(<Conversation id="session-b" />);
+  const nextHistory = [{ id: 'new', role: 'assistant', content: 'Second project reply' }];
+  rerender(<Conversation id="session-b" initialMessages={nextHistory} />);
+  expect(screen.queryByText('Old reply')).not.toBeInTheDocument();
   await act(async () => resolve(cleared));
-  expect(screen.getByText('Old reply')).toBeInTheDocument();
+  expect(screen.getByText('Second project reply')).toBeInTheDocument();
 });
 
 it('discards a frame capture completed after the conversation was cleared', async () => {
@@ -287,4 +305,40 @@ it('preserves server line breaks, empty paragraphs and indentation around format
   const body = screen.getByText('Story idea').parentElement;
   expect(body.textContent).toBe('Story idea\n\nA fox enters the forest.\n  - Follow the lanterns.\n\n\nGuide\n');
   expect(within(body).getByRole('link', { name: 'Guide' })).toHaveAttribute('href', 'https://docs.samsar.one/video');
+});
+
+
+it('restores the saved model after a failed change and keeps the draft available for retry', async () => {
+  let rejectSave;
+  axios.post.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+  const submit = vi.fn();
+  render(<Conversation submitAssistantQuery={submit} />);
+  open();
+  const textbox = screen.getByRole('textbox');
+  fireEvent.change(textbox, { target: { value: 'Draft question' } });
+  const picker = screen.getByRole('combobox', { name: 'Assistant model', exact: true });
+  fireEvent.keyDown(picker, { key: 'ArrowDown' });
+  fireEvent.click(screen.getByRole('option', { name: 'GPT 6.2 Astra XHigh' }));
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  fireEvent.keyDown(textbox, { key: 'Enter' });
+  expect(submit).not.toHaveBeenCalled();
+  await act(async () => rejectSave(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Unable to save the assistant model');
+  expect(within(picker.closest('header')).getByText('Claude Fable 5.2')).toBeInTheDocument();
+  expect(textbox).toHaveValue('Draft question');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
+it('discards a late delete response after switching projects', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  let resolve;
+  axios.post.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const { rerender } = render(<Conversation />);
+  open();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Delete this exchange' })[0]);
+  const newHistory = [{ id: 'new', role: 'assistant', content: 'Second project reply' }];
+  rerender(<Conversation id="session-b" initialMessages={newHistory} />);
+  await act(async () => resolve({ data: { sessionDetails: { sessionMessages: history } } }));
+  expect(screen.getByText('Second project reply')).toBeInTheDocument();
+  expect(screen.queryByText('Old reply')).not.toBeInTheDocument();
 });

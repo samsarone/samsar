@@ -1,3 +1,4 @@
+import { currentExpressVideoPreference } from '../../consts/ExpressVideoModelOptions.js';
 import { refundLegacyProvisionalCredits } from '../LegacyProvisionalRefund.js';
 import { normalizeStoredGPTImageModelKey } from '../../consts/GPTImageModelKeys.js';
 import { getDBConnectionString } from "../DBString.js";
@@ -93,7 +94,7 @@ async function createFundedVidGPTSessionFromNarrativeArtifacts(userId, payload =
     prompt,
     aspectRatio: requestedAspectRatio = null,
     duration = 10,
-    videoGenerationModel: requestedVideoGenerationModel = 'RUNWAYML',
+    videoGenerationModel: requestedVideoGenerationModel = 'HAPPYWANI2V',
     imageModel = 'GPTIMAGE2.5',
     musicProvider,
     videoTone = 'grounded',
@@ -209,8 +210,8 @@ async function createFundedVidGPTSessionFromNarrativeArtifacts(userId, payload =
   const userInferenceModel = requestInferenceModel ||
     normalizeInferenceModel(userData?.selectedInferenceModel);
   const videoGenerationModel = requestedVideoGenerationModel ||
-    userData?.agentVideoModel ||
-    'RUNWAYML';
+    currentExpressVideoPreference(userData?.agentVideoModel) ||
+    'HAPPYWANI2V';
   const normalizedLanguage = typeof language === 'string' && language.trim()
     ? language.trim()
     : 'auto';
@@ -340,7 +341,7 @@ async function createFundedVidGPTSession(userId, payload) {
   let { prompt, sessionID,
     aspectRatio,
 
-    videoGenerationModel = 'RUNWAYML',
+    videoGenerationModel = 'HAPPYWANI2V',
     imageModel = 'FLUX1.1PRO', musicProvider,
     imageStyle,
     duration = 10, modelSubType,
@@ -456,7 +457,7 @@ async function createFundedVidGPTSession(userId, payload) {
     expressGenerationError: null
   });
 
-  const agentVideoModel = userData?.agentVideoModel || 'RUNWAYML';
+  const agentVideoModel = currentExpressVideoPreference(userData?.agentVideoModel) || 'HAPPYWANI2V';
 
   if (agentVideoModel && !videoGenerationModel) {
     videoGenerationModel = agentVideoModel;
@@ -613,7 +614,7 @@ export async function createVidGPTSessionWithBody(userId, payload) {
   const newSessionId = await createNewBlankQuickSession(userId, { projectEditor: 'vidgenie' });
 
   const userData = await User.findById(userId);
-  const agentVideoModel = userData.agentVideoModel || 'RUNWAYML';
+  const agentVideoModel = currentExpressVideoPreference(userData.agentVideoModel) || 'HAPPYWANI2V';
   const imageModel = resolveAgentImageModel(userData.agentImageModel);
   const defaultDuration = Number.isFinite(Number(userData.defaultAgentDuration))
     ? Math.min(240, Math.max(10, Number(userData.defaultAgentDuration)))
@@ -699,7 +700,7 @@ export async function createInfoVidSession(userId, payload) {
   });
 
   const userData = await User.findById(userId);
-  const videoGenerationModel = userData.agentVideoModel || 'RUNWAYML';
+  const videoGenerationModel = currentExpressVideoPreference(userData.agentVideoModel) || 'HAPPYWANI2V';
 
   const imageModel = resolveAgentImageModel(userData.agentImageModel);
 

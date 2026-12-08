@@ -2,6 +2,7 @@ import {
   DOCKER_AUDIO_PROVIDER,
   resolveDockerMusicProvider,
 } from '../consts/DockerProviderPriority.js';
+import { getDeploymentEdition } from '../util/environmentUtils.js';
 
 function normalizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -24,6 +25,9 @@ export function resolveMusicProvider(payload = {}, {
   const model = normalizeString(payload.model);
   if (model === 'CUSTOM_TEXT_TO_MUSIC') {
     return '';
+  }
+  if (model === 'ELEVENLABS_MUSIC' && (payload.status ?? 'INIT') === 'INIT' && getDeploymentEdition() === 'production') {
+    return DOCKER_AUDIO_PROVIDER.ELEVENLABS;
   }
 
   if (model === 'ELEVENLABS_MUSIC' && isSamsarExternalAudioMusicRequest(payload)) {

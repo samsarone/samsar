@@ -223,6 +223,7 @@ export async function requestGenerateCustomAIVideo(userId, payload) {
     payload.model === 'SEEDANCE2.0I2V' ||
     payload.model === 'SEEDANCE2.5I2V' ||
     payload.model === 'SEEDANCE2.5FLASHI2V' ||
+    payload.model === 'HAPPYWANI2V' ||
     payload.model === 'HAPPYHORSEI2V'
   ) {
     await requestRenderGenericVideo(payload);

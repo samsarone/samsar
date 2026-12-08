@@ -25,6 +25,12 @@ export function createSchema(connection: Connection, context: SchemaContext) {
     apiEditStatus: { type: String, default: expressVideoListener ? undefined : 'INIT' },
     sessionId: String,
     videoSessionId: String,
+    // Untagged rows retain their existing video-session or standalone route.
+    pipelineType: { type: String, enum: ['T2V', 'T2MV'] },
+    musicVideoSessionId: Schema.Types.ObjectId,
+    sceneIndex: { type: Number, min: 0, validate: Number.isSafeInteger },
+    musicVideoPublishedAt: Date,
+    musicVideoDeliveryAttempts: { type: Number, min: 0 },
     layerId: String,
     image: String,
     image_urls: { type: [String], default: expressVideoListener ? undefined : [] },

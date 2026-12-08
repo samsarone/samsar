@@ -15,7 +15,7 @@ test('every supported Fal video tariff identifies its exact endpoint and a dated
   for (const [model, tariff] of Object.entries(FAL_VIDEO_TARIFFS)) {
     assert.ok(tariff.endpoint, model);
     assert.equal(tariff.source, `https://fal.ai/models/${tariff.endpoint}`);
-    assert.equal(tariff.verifiedOn, model === 'SEEDANCE2.5FLASHI2V' ? '2026-11-16' : model.endsWith('TOVID4') ? '2026-11-07' : model === 'MAGIDISTILLED' ? '2026-10-24' : '2026-10-23');
+    assert.equal(tariff.verifiedOn, model === 'HAPPYWANI2V' ? '2026-12-08' : model === 'SEEDANCE2.5FLASHI2V' ? '2026-11-16' : model.endsWith('TOVID4') ? '2026-11-07' : model === 'MAGIDISTILLED' ? '2026-10-24' : '2026-10-23');
   }
 });
 

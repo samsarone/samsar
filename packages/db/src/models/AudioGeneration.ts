@@ -12,6 +12,8 @@ export function createSchema(connection: Connection, context: SchemaContext) {
   const schema = new Schema({
     userId: String,
     sessionId: String,
+    // Untagged generations use the existing video-session or standalone audio handling.
+    pipelineType: { type: String, enum: ['T2V', 'T2MV'] },
     prompt: String,
     rowLocked: { type: Boolean, default: false },
     generationType: String,
@@ -28,6 +30,7 @@ export function createSchema(connection: Connection, context: SchemaContext) {
     model: String,
     generationId: String,
     duration: Number,
+    requestDuration: Number,
     volume: Number,
     status: { type: String, default: expressVideoListener ? undefined : 'INIT' },
     secondsTotal: Number,

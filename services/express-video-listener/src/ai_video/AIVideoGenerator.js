@@ -624,7 +624,7 @@ async function dispatchAiVideo(payload, videoGenerationModel, videoTone) {
     videoGenerationModel === 'SEEDANCE2.5FLASHI2V'
   ) {
     await requestRenderSeeDanceVideo(payload);
-  } else if (videoGenerationModel === 'HAPPYHORSEI2V') {
+  } else if (['HAPPYWANI2V', 'HAPPYHORSEI2V'].includes(videoGenerationModel)) {
     await requestRenderHappyHorseI2VVideo(payload);
   } else if (videoGenerationModel === 'VIDUI2V') {
     if (videoTone === 'grounded') {

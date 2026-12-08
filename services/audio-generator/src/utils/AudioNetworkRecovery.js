@@ -55,7 +55,7 @@ export async function recoverAudioProviderNetworkError(payload, error, {
   const unknownSubmission = ambiguous && (request.status === 'INIT' && !providerId || error?.providerRequestUnpollable === true);
   if (!unknownSubmission && (request.status !== 'PENDING' || !providerId)) return false;
   if (!unknownSubmission && !definitive && !isAudioNetworkError(error)) return false;
-  const session = request.sessionId ? plain(await SessionModel.findOne({ _id: request.sessionId }, {
+  const session = request.pipelineType !== 'T2MV' && request.sessionId ? plain(await SessionModel.findOne({ _id: request.sessionId }, {
     isExpressGeneration: 1, expressGenerationPending: 1, expressGenerationPaused: 1,
     expressGenerationCancelled: 1, expressGenerationFailed: 1, audioLayers: 1,
   })) : null;
@@ -92,7 +92,7 @@ export async function recoverAudioProviderNetworkError(payload, error, {
 }
 
 async function finalizeAudioInfrastructureFailure(request, { AudioModel, SessionModel, markFailed, now }) {
-  const readSession = () => request.sessionId ? SessionModel.findOne({ _id: request.sessionId }, {
+  const readSession = () => request.pipelineType !== 'T2MV' && request.sessionId ? SessionModel.findOne({ _id: request.sessionId }, {
     isExpressGeneration: 1, expressGenerationPending: 1, expressGenerationPaused: 1,
     expressGenerationCancelled: 1, expressGenerationFailed: 1, audioLayers: 1,
   }) : null;
@@ -129,7 +129,8 @@ async function finalizeAudioInfrastructureFailure(request, { AudioModel, Session
 
 // Controls are re-read immediately before dispatch. Express owns consumption
 // of network markers, including stale source targets and late completed output.
-export async function canDispatchAudioRequest(request, { SessionModel = VideoSession } = {}) {
+export async function canDispatchAudioRequest(request, { SessionModel = VideoSession, musicVideoStore } = {}) {
+  if (request.pipelineType === 'T2MV') return Boolean(musicVideoStore && await musicVideoStore.canDispatch(request));
   if (!request.sessionId) return true;
   const session = plain(await SessionModel.findOne({ _id: request.sessionId }, {
     expressGenerationPaused: 1, expressGenerationCancelled: 1,
@@ -142,9 +143,9 @@ export async function canDispatchAudioRequest(request, { SessionModel = VideoSes
 // Only new-protocol INIT submissions have this lease. Do not unlock and resend
 // an expired POST whose response/acceptance write was lost during a DB outage.
 export async function recoverExpiredAudioSubmissions({
-  AudioModel = AudioGeneration, now = Date.now(), ...dependencies
+  AudioModel = AudioGeneration, now = Date.now(), pipelineFilter = {}, ...dependencies
 } = {}) {
-  const requests = await AudioModel.find({ rowLocked: true, status: 'INIT',
+  const requests = await AudioModel.find({ ...pipelineFilter, rowLocked: true, status: 'INIT',
     providerSubmissionStartedAt: { $ne: null }, providerSubmissionLeaseExpiresAt: { $lte: new Date(now) } });
   for (const request of requests) {
     await recoverAudioProviderNetworkError(request, new Error('Audio submission ownership expired.'), {
@@ -153,7 +154,7 @@ export async function recoverExpiredAudioSubmissions({
   }
   // A failed session-marker write must not make the queue receipt disappear.
   // This only finalizes failures created by this protocol, never old jobs.
-  const failed = await AudioModel.find({ status: 'FAILED', providerNetworkRecoveryExhausted: true,
+  const failed = await AudioModel.find({ ...pipelineFilter, status: 'FAILED', providerNetworkRecoveryExhausted: true,
     providerNetworkFailureCode: { $type: 'string' }, providerNetworkFailureFinalized: { $ne: true } });
   for (const document of failed) {
     await finalizeAudioInfrastructureFailure(plain(document), {

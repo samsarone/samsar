@@ -470,7 +470,7 @@ export async function getAccentForText(text, auditContext = {}) {
   }
 }
 
-export async function sendAssistantMessageRequest(messageList, userInferenceModel = getAvailableDefaultInferenceModel(), reasoningEffort, auditContext = {}) {
+export async function sendAssistantMessageRequest(messageList, userInferenceModel = getAvailableDefaultInferenceModel(), reasoningEffort, auditContext = {}, responseFormat) {
 
   const modelName = getModelNameForInferenceModel(userInferenceModel);
   const requestedReasoningEffort = reasoningEffort ||
@@ -489,6 +489,7 @@ export async function sendAssistantMessageRequest(messageList, userInferenceMode
     const basePayload = {
       model: modelName,
       messages: messageList,
+      ...(responseFormat && { response_format: responseFormat }),
       ...(selectedInferenceModelAuthorization
         ? { authorization: selectedInferenceModelAuthorization }
         : {}),

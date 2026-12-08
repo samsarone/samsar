@@ -6,17 +6,6 @@ function step(target, en, th, ja) {
   return { target, en, th, ja };
 }
 
-const loginSteps = [
-  step('login-google', 'Sign in with Google if that’s how you created your account.', 'หากสมัครด้วย Google ให้ลงชื่อเข้าใช้ด้วยบัญชี Google เดิม', 'Googleで登録した場合は、同じGoogleアカウントでログインします。'),
-  step('login-email', 'Use the account configured for this installation.', 'ใช้บัญชีที่ตั้งค่าไว้สำหรับระบบนี้', 'この環境用に設定したアカウントでログインします。'),
-];
-const registerSteps = [
-  step('register-google', 'Use Google to sign up, or enter your email below.', 'สมัครด้วย Google หรือกรอกอีเมลด้านล่าง', 'Googleで登録するか、下のフォームにメールアドレスを入力します。'),
-];
-const recoverSteps = [
-  step('recover-email', 'Use your account email to receive a reset link.', 'กรอกอีเมลของบัญชีเพื่อรับลิงก์รีเซ็ตรหัสผ่าน', '登録したメールアドレスで再設定リンクを受け取れます。'),
-];
-
 export const otherGuides = [
   guide('settings', /^\/account\/settings(?:\/|$)/i,
     step('settings-tabs', 'Choose a tab to change defaults, fonts, or voices.', 'เลือกแท็บเพื่อเปลี่ยนค่าเริ่มต้น แบบอักษร หรือเสียงพูด', 'タブを選んでデフォルト設定・フォント・音声を変更できます。'),
@@ -29,15 +18,6 @@ export const otherGuides = [
     step('account-assistant', 'Choose which model answers your assistant questions.', 'เลือกโมเดลที่จะตอบคำถามในผู้ช่วย', 'アシスタントの回答に使うモデルを選べます。')),
   guide('api-keys', /^\/account\/apiKeys\/?$/i,
     step('account-key-expiry', 'Choose how long the new API key stays valid.', 'เลือกระยะเวลาใช้งานของคีย์ API ใหม่', '新しいAPIキーの有効期間を選べます。')),
-  guide('usage', /^\/account\/usage\/?$/i,
-    step('account-usage', 'See how many API calls appear on this page of your usage log.', 'ดูจำนวนการเรียก API ในหน้าประวัติการใช้งานนี้', 'このページの利用履歴に含まれるAPI呼び出し回数です。')),
-  guide('image-library', /^\/account\/images\/?$/i,
-    step('account-image-empty', 'Images you generate appear in this library.', 'ภาพที่สร้างจะแสดงในคลังนี้', '生成した画像はこのライブラリに表示されます。'),
-    step('account-image', 'Open an image for a closer look.', 'เปิดภาพเพื่อดูแบบขยาย', '画像を開くと拡大して確認できます。')),
-  guide('sound-library', /^\/account\/sounds\/?$/i,
-    step('account-audio-search', 'Search your audio library for a track.', 'ค้นหาแทร็กในคลังเสียง', '音声ライブラリからトラックを検索できます。')),
-  guide('video-library', /^\/account\/(?:scenes|videos)\/?$/i,
-    step('account-scene-search', 'Search the library for a clip.', 'ค้นหาคลิปในคลังวิดีโอ', 'ライブラリからクリップを検索できます。')),
   guide('adapters', /^\/account\/model-adapters\/?$/i,
     step('account-custom-models', 'Add a custom image model for Studio and VidGenie.', 'เพิ่มโมเดลภาพของคุณสำหรับ Studio และ VidGenie', 'StudioとVidGenieで使うカスタム画像モデルを追加できます。'),
     step('account-adapters', 'See which adapter each model tries first.', 'ดูว่าแต่ละโมเดลเรียกใช้อะแดปเตอร์ใดก่อน', '各モデルが最初に使うアダプターを確認できます。')),
@@ -65,11 +45,4 @@ export const otherGuides = [
     step('receipt-refresh', 'Refresh to check whether your credits have arrived.', 'รีเฟรชเพื่อตรวจสอบว่าได้รับเครดิตแล้วหรือยัง', '更新してクレジットの反映状況を確認できます。')),
   guide('publication', /^\/publication\/[^/]+\/?$/i,
     step('publication-amount', 'This amount is the number of tokens in the burn request.', 'จำนวนนี้คือจำนวนโทเคนในคำขอเบิร์น', 'ここで指定したトークン数がバーンのリクエストに含まれます。')),
-  guide('login', /^\/login\/?$/i, ...loginSteps),
-  guide('register', /^\/register\/?$/i, ...registerSteps),
-  guide('recover-password', /^\/forgot_password\/?$/i, ...recoverSteps),
-  guide('extension-auth', /^\/extension-auth\/?$/i, ...loginSteps, ...registerSteps, ...recoverSteps),
-  guide('reset-password', /^\/reset_password\/?$/i,
-    step('reset-email', 'Use the email address that received the reset link.', 'ใช้อีเมลที่ได้รับลิงก์รีเซ็ตรหัสผ่าน', '再設定リンクが届いたメールアドレスを入力します。'),
-    step('reset-resend', 'Request a fresh link if yours has expired.', 'ขอลิงก์ใหม่ได้หากลิงก์เดิมหมดอายุ', 'リンクの有効期限が切れたら、再送を依頼できます。')),
 ];

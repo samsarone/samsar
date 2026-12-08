@@ -971,7 +971,7 @@ export async function generateBranchMovieResourceList({
   divergencePath,
   siblingMovieResourceList = null,
   inferenceModel = getDefaultUserInferenceModel(),
-  videoGenerationModel = 'RUNWAYML',
+  videoGenerationModel = 'HAPPYWANI2V',
   requestedDuration,
   externalRequestContext = null,
   requestKey = 'narrative:create_branching:movie-resource-list',

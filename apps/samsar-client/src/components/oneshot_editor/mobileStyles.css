@@ -59,6 +59,46 @@
   background: inherit;
 }
 
+.video-composer-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  text-align: start;
+}
+
+.video-composer-title {
+  min-width: 0;
+  font-size: clamp(1.125rem, 2vw, 1.375rem);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  header.video-composer-header::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -1px;
+    height: 1px;
+    background: var(--color-accent);
+    pointer-events: none;
+    transform-origin: left;
+    animation: composer-rule-sweep 800ms ease-out both;
+  }
+}
+
+@keyframes composer-rule-sweep {
+  from { opacity: 0; transform: translateX(0) scaleX(0.03); }
+  25% { opacity: 0.55; }
+  to { opacity: 0; transform: translateX(90%) scaleX(0.1); }
+}
+
 @media (max-width: 767px) {
   .vidgenie-page-shell {
     width: 100%;
@@ -92,8 +132,7 @@
   }
 
   .vidgenie-pricing-pill {
-    width: 100%;
-    border-radius: 12px;
+    max-width: 100%;
     overflow-wrap: anywhere;
   }
 
@@ -128,12 +167,12 @@
   }
 
   .vidgenie-preview-frame {
-    width: 100% !important;
     max-width: 100% !important;
     border-radius: 12px;
   }
 
   .vidgenie-preview-frame-landscape {
+    width: 100% !important;
     aspect-ratio: 16 / 9;
     max-height: min(36dvh, 300px) !important;
   }

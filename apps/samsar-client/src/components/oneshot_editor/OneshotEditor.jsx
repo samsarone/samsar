@@ -8,8 +8,8 @@ import { normalizeRerollLayerIndexes, getRerollCandidateLayers, getRerollLocalCr
 import { vidgenieAssistantContext } from '../../utils/assistantContext.js';
 import { getUiLanguage } from '../../utils/localization.js';
 import { normalizeKlingModelKey } from '../../utils/KlingModel.mjs';
-import { DEFAULT_CREATE_DURATION, DEFAULT_TEXT_MODEL, DEFAULT_VIDEO_MODEL, DEFAULT_IMAGE_MODEL, CREATE_ASPECT_RATIOS, resolveDefaultTextModel, resolvePreferredGenerationModelOption } from '../../utils/generationDefaults.mjs';
-import { useAssistantRequestGuard } from '../../hooks/useAssistantRequestGuard.js';
+import { DEFAULT_CREATE_DURATION, DEFAULT_TEXT_MODEL, DEFAULT_VIDEO_MODEL, DEFAULT_IMAGE_MODEL, CREATE_ASPECT_RATIOS, CREATE_DURATION_OPTIONS, CREATE_PROMPT_MAX_LENGTH, resolveDefaultTextModel, resolvePreferredGenerationModelOption } from '../../utils/generationDefaults.mjs';
+import { useProjectAssistant } from '../../hooks/useProjectAssistant.js';
 import { useUiLanguage } from '../../hooks/useUiLanguage.js';
 import { translateText as uiText } from '../../utils/localization.js';
 import InferenceModelSelect from '../common/InferenceModelSelect.jsx';
@@ -103,6 +103,7 @@ import {
 import {
   buildSubtitleRegenerationLanguageFields,
   resolveSessionAudioLanguage,
+  resolveSessionSubtitleLanguage,
   resolveSubtitleRegenerationDefault,
 } from '../../utils/subtitleRegenerationLanguage.mjs';
 import {
@@ -204,7 +205,6 @@ const MAX_BACKOFF = 60_000;    // 1 min cap
 const TIMELINE_PREVIEW_SESSION_REFRESH_MS = 10_000;
 const VOICE_SESSION_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
 const VOICE_TRANSCRIPTION_WORD_LIMIT = 2000;
-const VIDGENIE_PROMPT_MAX_LENGTH = 4000;
 const VIDGENIE_IMAGE_MODEL_ORDER = [
   'GPTIMAGE2.5',
   'NANOBANANAPRO',
@@ -223,67 +223,52 @@ const VIDGENIE_IMAGE_MODEL_LABELS = {
 };
 const DEFAULT_VIDEO_GENERATION_MODEL = DEFAULT_VIDEO_MODEL;
 const VIDGENIE_VIDEO_MODEL_ORDER = [
-  'RUNWAYML',
   'VEO3.1I2V',
   'VEO3.1I2VFAST',
-  'COSMOS3SUPERI2V',
-  'SEEDANCEI2V',
   'SEEDANCE2.0I2V',
   'SEEDANCE2.5I2V',
   'SEEDANCE2.5FLASHI2V',
   'KLINGIMGTOVID4',
-  'HAPPYHORSEI2V',
+  'HAPPYWANI2V',
 ];
 const VIDGENIE_VIDEO_MODEL_LABELS = {
-  get RUNWAYML() { return uiText("RunwayML Gen 4.5"); },
   'VEO3.1I2V': 'VEO3.1 I2V',
   'VEO3.1I2VFAST': 'VEO3.1 I2V Fast',
-  COSMOS3SUPERI2V: 'Nvidia Cosmos 3',
-  SEEDANCEI2V: 'Seedance 1.5',
   'SEEDANCE2.0I2V': 'Seedance 2.0',
   'SEEDANCE2.5I2V': 'Seedance 2.5',
   'SEEDANCE2.5FLASHI2V': 'Seedance 2.5 Flash',
   KLINGIMGTOVID4: 'Kling 4',
-  HAPPYHORSEI2V: 'Happy Horse 1.1 I2V',
+  HAPPYWANI2V: 'HappyWan I2V',
 };
 const VIDGENIE_IMAGE_LIST_VIDEO_MODEL_ORDER = [
-  'RUNWAYML',
   'VEO3.1I2V',
   'VEO3.1I2VFAST',
-  'COSMOS3SUPERI2V',
-  'SEEDANCEI2V',
   'SEEDANCE2.0I2V',
   'SEEDANCE2.5I2V',
   'SEEDANCE2.5FLASHI2V',
   'KLINGIMGTOVID4',
-  'HAPPYHORSEI2V',
+  'HAPPYWANI2V',
 ];
 const TEXT_TO_VIDEO_IMAGE_MODEL_KEYS = VIDGENIE_IMAGE_MODEL_ORDER;
 const IMAGE_LIST_TO_VIDEO_IMAGE_MODEL_KEYS = VIDGENIE_IMAGE_MODEL_ORDER;
 const TEXT_TO_VIDEO_VIDEO_MODEL_KEYS = [
-  'RUNWAYML',
   'VEO3.1I2V',
   'VEO3.1I2VFAST',
-  'COSMOS3SUPERI2V',
-  'SEEDANCEI2V',
   'SEEDANCE2.0I2V',
   'SEEDANCE2.5I2V',
   'SEEDANCE2.5FLASHI2V',
   'KLINGIMGTOVID4',
-  'HAPPYHORSEI2V',
+  'HAPPYWANI2V',
   'CUSTOM_IMAGE_TO_VIDEO',
 ];
 const IMAGE_LIST_TO_VIDEO_VIDEO_MODEL_KEYS = [
-  'RUNWAYML',
   'VEO3.1I2V',
   'VEO3.1I2VFAST',
-  'COSMOS3SUPERI2V',
-  'SEEDANCEI2V',
   'SEEDANCE2.0I2V',
   'SEEDANCE2.5I2V',
   'SEEDANCE2.5FLASHI2V',
   'KLINGIMGTOVID4',
-  'HAPPYHORSEI2V',
+  'HAPPYWANI2V',
   'CUSTOM_IMAGE_TO_VIDEO',
 ];
 const DEFAULT_INFERENCE_MODEL = DEFAULT_TEXT_MODEL;
@@ -1622,8 +1607,8 @@ function validateTextToVideoJsonInput(
     return uiText("JSON input.prompt is required for text_to_video.");
   }
 
-  if (input.prompt.trim().length > VIDGENIE_PROMPT_MAX_LENGTH) {
-    return uiText("JSON input.prompt must be {value0} characters or fewer.", { value0: VIDGENIE_PROMPT_MAX_LENGTH });
+  if (input.prompt.trim().length > CREATE_PROMPT_MAX_LENGTH) {
+    return uiText("JSON input.prompt must be {value0} characters or fewer.", { value0: CREATE_PROMPT_MAX_LENGTH });
   }
 
   const imageModelError = validateStageImageModel(input, {
@@ -2460,9 +2445,6 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   const getNormalizedLatestVideoUrl = (data) => normalizeVideoUrl(extractVideoResultUrl(data));
 
   // ✨ UI tokens for light/dark surfaces
-  const surfaceCard =
-    `text-fg border border-line ${colorMode === 'dark' ? 'bg-[#181b24]/96 shadow-[0_20px_56px_rgba(0,0,0,0.32)] backdrop-blur-xl' : 'bg-white shadow-sm'}`;
-
   const controlShell =
     'bg-surface-raised';
   const borderedControlShell =
@@ -2488,8 +2470,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   const [promptText, setPromptText] = useState('');
   const clampPromptText = useCallback((value) => {
     if (typeof value !== 'string') return '';
-    return value.length > VIDGENIE_PROMPT_MAX_LENGTH
-      ? value.slice(0, VIDGENIE_PROMPT_MAX_LENGTH)
+    return value.length > CREATE_PROMPT_MAX_LENGTH
+      ? value.slice(0, CREATE_PROMPT_MAX_LENGTH)
       : value;
   }, []);
   const updatePromptText = useCallback((value) => {
@@ -2501,11 +2483,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   const promptCharacterCount = promptText.length;
   const promptCounterLabel = t(
     "vidgenie.promptCharacterCount",
-    { count: promptCharacterCount, max: VIDGENIE_PROMPT_MAX_LENGTH },
+    { count: promptCharacterCount, max: CREATE_PROMPT_MAX_LENGTH },
     "{count}/{max} characters"
   );
   const promptCounterClass =
-    promptCharacterCount >= VIDGENIE_PROMPT_MAX_LENGTH ? 'text-amber-500' : mutedText;
+    promptCharacterCount >= CREATE_PROMPT_MAX_LENGTH ? 'text-amber-500' : mutedText;
   const [generationMode, setGenerationMode] = useState(() =>
     readVidgeniePreferences().generationMode === 'I2V' ? 'I2V' : 'T2V'
   );
@@ -2618,9 +2600,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   // ─────────────────────────────────────────────────────────
   //  Assistant / Chatbot state
   // ─────────────────────────────────────────────────────────
-  const [sessionMessages, setSessionMessages] = useState([]);
-  const [isAssistantQueryGenerating, setIsAssistantQueryGenerating] = useState(false);
-  const assistantRequestGuard = useAssistantRequestGuard(id);
+  const { assistantRequestGuard, sessionMessages, setSessionMessages,
+    isAssistantQueryGenerating, setIsAssistantQueryGenerating } = useProjectAssistant(id);
 
   // ─────────────────────────────────────────────────────────
   //  Generation state
@@ -3164,15 +3145,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     const saved = readVidgeniePreferences().audioLanguage;
     return languageOptions.find((option) => option.value === saved) || defaultLanguageOption;
   });
-  const [enableSubtitles, setEnableSubtitles] = useState(() => {
+  const [legacySubtitles, setLegacySubtitles] = useState(() => {
     return resolveInitialVidgenieSubtitlesEnabled(readVidgeniePreferences());
   });
-  const [selectedSubtitleLanguageOption, setSelectedSubtitleLanguageOption] = useState(
-    () => {
-      const saved = readVidgeniePreferences().subtitleLanguage;
-      return subtitleLanguageOptions.find((option) => option.value === saved)
-        || subtitleLanguageOptions[0];
-    }
+  const [legacySubtitleLanguage, setLegacySubtitleLanguage] = useState(
+    () => resolveLanguageCode(readVidgeniePreferences().subtitleLanguage, '')
   );
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(
     () => readVidgeniePreferences().isAdvancedOpen === true
@@ -3208,11 +3185,15 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   );
   const canGenerateSubtitles =
     !isStandaloneModelFilteringEnabled || hasSubtitleGenerationCredentials;
+  const hasAccountSubtitleDefault = user?.hasSavedCreateDefaults !== false && typeof user?.createDefaults?.enableSubtitles === 'boolean';
+  const enableSubtitles = hasAccountSubtitleDefault ? creationDefaults.enableSubtitles : legacySubtitles;
+  const hasAccountSubtitleLanguage = user?.hasSavedCreateDefaults !== false && typeof user?.createDefaults?.subtitleLanguage === 'string';
+  const subtitleLanguage = hasAccountSubtitleLanguage ? creationDefaults.subtitleLanguage : legacySubtitleLanguage;
   const subtitleGenerationEnabled = canGenerateSubtitles && enableSubtitles;
 
   useEffect(() => {
     if (!isDeploymentModelAvailabilityLoading && !canGenerateSubtitles) {
-      setEnableSubtitles(false);
+      setLegacySubtitles(false);
       setPostProcessingForm((current) => ({
         ...current,
         translationEnableSubtitles: false,
@@ -3312,13 +3293,6 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       return match || defaultLanguageOption;
     });
   }, [languageOptions, defaultLanguageOption]);
-
-  useEffect(() => {
-    setSelectedSubtitleLanguageOption((prev) => {
-      const match = subtitleLanguageOptions.find((opt) => opt.value === prev?.value);
-      return match || subtitleLanguageOptions[0];
-    });
-  }, [subtitleLanguageOptions]);
 
   // ─────────────────────────────────────────────────────────
   //  Aspect-ratio select
@@ -3517,17 +3491,9 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   }, [selectedVideoModel]);
 
   // Duration select
-  const durationOptions = useMemo(
-    () => [
-      { label: t("vidgenie.duration10"), value: 10 },
-      { label: t("vidgenie.duration30"), value: 30 },
-      { label: t("vidgenie.duration60"), value: 60 },
-      { label: t("vidgenie.duration90"), value: 90 },
-      { label: t("vidgenie.duration120"), value: 120 },
-      { label: t("vidgenie.duration180"), value: 180 },
-    ],
-    [uiLanguage, t]
-  );
+  const durationOptions = useMemo(() => CREATE_DURATION_OPTIONS.map((value) => ({
+    label: t(`vidgenie.duration${value}`), value,
+  })), [uiLanguage, t]);
   const [durationEdit, setDurationEdit] = useState(null);
   const sessionDuration = Number(sessionDetails?.session?.expressGenerationRequestedDurationSeconds
     ?? sessionDetails?.expressGenerationRequestedDurationSeconds);
@@ -3547,11 +3513,9 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       generationMode,
       generationStepMode,
       audioLanguage: selectedLanguageOption?.value || 'auto',
-      enableSubtitles: isDeploymentModelAvailabilityLoading
-        ? enableSubtitles
-        : subtitleGenerationEnabled,
+      enableSubtitles: legacySubtitles,
       subtitlePreferenceVersion: VIDGENIE_SUBTITLE_PREFERENCE_VERSION,
-      subtitleLanguage: selectedSubtitleLanguageOption?.value || '',
+      subtitleLanguage: legacySubtitleLanguage,
       isAdvancedOpen,
       advancedOptions,
       customAdapterEndpointId: selectedCustomAdapterEndpointId,
@@ -3560,17 +3524,15 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     });
   }, [
     advancedOptions,
-    enableSubtitles,
+    legacySubtitles,
     generationMode,
     generationStepMode,
     isAdvancedOpen,
-    isDeploymentModelAvailabilityLoading,
     selectedCustomAdapterEndpointId,
     selectedImageStyle,
     selectedLanguageOption,
-    selectedSubtitleLanguageOption,
+    legacySubtitleLanguage,
     selectedVideoModelSubType,
-    subtitleGenerationEnabled,
   ]);
 
   // ─────────────────────────────────────────────────────────
@@ -5045,11 +5007,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
     const isTextToVideo = generationMode === 'T2V';
     const trimmedPromptText = promptText.trim();
-    if (trimmedPromptText.length > VIDGENIE_PROMPT_MAX_LENGTH) {
+    if (trimmedPromptText.length > CREATE_PROMPT_MAX_LENGTH) {
       setErrorMessage({
         error: t(
           "vidgenie.promptTooLong",
-          { max: VIDGENIE_PROMPT_MAX_LENGTH },
+          { max: CREATE_PROMPT_MAX_LENGTH },
           "Prompt must be {max} characters or fewer."
         ),
       });
@@ -5141,15 +5103,10 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
         ? selectedLanguageOption
         : selectedLanguageOption?.value ?? selectedLanguageOption?.label;
     const resolvedAudioLanguage = resolveLanguageCode(selectedLanguageValue);
-    const selectedSubtitleLanguageValue =
-      typeof selectedSubtitleLanguageOption === 'string'
-        ? selectedSubtitleLanguageOption
-        : selectedSubtitleLanguageOption?.value ?? selectedSubtitleLanguageOption?.label;
-    const resolvedSubtitleLanguage = resolveLanguageCode(selectedSubtitleLanguageValue, '');
     Object.assign(requestInput, buildVidgenieLanguageFields({
       audioLanguage: resolvedAudioLanguage,
       enableSubtitles: subtitleGenerationEnabled,
-      subtitleLanguage: resolvedSubtitleLanguage,
+      subtitleLanguage,
     }));
     Object.assign(requestInput, advancedRequestConfiguration.input);
     const stepGenerationInput = buildStepGenerationInput(submittedGenerationStepMode);
@@ -5237,8 +5194,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     setImageUploadError('');
     setUploadingOutroCtaImage(false);
     setOutroCtaImageUploadError('');
-    setEnableSubtitles(DEFAULT_VIDGENIE_SUBTITLES_ENABLED);
-    setSelectedSubtitleLanguageOption(subtitleLanguageOptions[0]);
+    setLegacySubtitles(DEFAULT_VIDGENIE_SUBTITLES_ENABLED);
+    setLegacySubtitleLanguage('');
     setGenerationStepMode(GENERATION_STEP_MODE_ONE_STEP);
     setSelectedImageStyle(null);
     setIsAdvancedOpen(false);
@@ -5576,10 +5533,6 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
     typeof selectedLanguageOption === 'string'
       ? selectedLanguageOption
       : selectedLanguageOption?.value ?? selectedLanguageOption?.label;
-  const jsonModeSubtitleLanguageValue =
-    typeof selectedSubtitleLanguageOption === 'string'
-      ? selectedSubtitleLanguageOption
-      : selectedSubtitleLanguageOption?.value ?? selectedSubtitleLanguageOption?.label;
   const jsonModeDefaultInput = useMemo(() => (
     buildDefaultJsonModeInput({
       mode: generationMode,
@@ -5589,14 +5542,14 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
       aspectRatio: selectedAspectRatioOption?.value || '16:9',
       language: resolveLanguageCode(jsonModeLanguageValue, 'en'),
       enableSubtitles: subtitleGenerationEnabled,
-      subtitleLanguage: resolveLanguageCode(jsonModeSubtitleLanguageValue, ''),
+      subtitleLanguage,
       inferenceModel: selectedInferenceModel?.value,
       inferenceEffort: selectedInferenceEffort?.value,
     })
   ), [subtitleGenerationEnabled,
     generationMode,
     jsonModeLanguageValue,
-    jsonModeSubtitleLanguageValue,
+    subtitleLanguage,
     selectedAspectRatioOption?.value,
     selectedDurationOption?.value,
     selectedImageModel?.value,
@@ -5731,38 +5684,47 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
   const sessionInferenceModelLabel = sessionInferenceModelKey
     ? getSavedSessionModelOption(sessionInferenceModelKey, inferenceModelOptions, INFERENCE_MODEL_TYPES).label
     : '';
-  // Completed requests are a record of this session, independent of the
-  // editable defaults used for a new request. Do not persist these display
-  // values into the user's image/video generation preferences.
-  const completedRequestSession = ['complete', 'failed'].includes(renderState) ? sessionDetails : null;
+  // Display the recorded request while the controls are read-only.
+  const recordedRequest = renderState === 'idle' ? null : sessionDetails;
+  const savedRatio = resolveSavedSessionSetting(recordedRequest, ['aspectRatio', 'aspect_ratio']);
+  const requestAspectRatio = aspectRatioOptions.find((option) => option.value === savedRatio) || selectedAspectRatioOption;
+  const savedLanguage = resolveLanguageCode(resolveSavedSessionSetting(recordedRequest, ['language', 'sessionLanguage']), '')
+    || resolveSessionAudioLanguage(recordedRequest);
+  const requestLanguage = languageOptions.find((option) => option.value === savedLanguage) || selectedLanguageOption;
+  const requestSubtitles = recordedRequest?.session?.enableSubtitles ?? recordedRequest?.enableSubtitles ?? enableSubtitles;
+  const savedSubtitleLanguage = resolveSessionSubtitleLanguage(recordedRequest);
+  const explicitSubtitleLanguage = recordedRequest?.session?.subtitleLanguageExplicit ?? recordedRequest?.subtitleLanguageExplicit;
+  const requestSubtitleLanguage = recordedRequest
+    ? (explicitSubtitleLanguage === false ? '' : savedSubtitleLanguage)
+    : subtitleLanguage;
   const requestImageModel = getSavedSessionModelOption(
-    resolveSavedSessionSetting(completedRequestSession, ['expressGenerationImageModel', 'imageModel', 'image_model']),
+    resolveSavedSessionSetting(recordedRequest, ['expressGenerationImageModel', 'imageModel', 'image_model']),
     stageImageModels,
     IMAGE_GENERAITON_MODEL_TYPES,
     VIDGENIE_IMAGE_MODEL_LABELS,
   ) || selectedImageModel;
   const requestVideoModel = getSavedSessionModelOption(
-    resolveSavedSessionSetting(completedRequestSession, ['expressGenerativeVideoModel', 'videoGenerationModel', 'videoModel', 'video_model']),
+    resolveSavedSessionSetting(recordedRequest, ['expressGenerativeVideoModel', 'videoGenerationModel', 'videoModel', 'video_model']),
     generationMode === 'I2V' ? imageListVideoModels : expressVideoModels,
     VIDEO_GENERATION_MODEL_TYPES,
     VIDGENIE_VIDEO_MODEL_LABELS,
   ) || selectedVideoModel;
-  const requestImageStyle = completedRequestSession
-    ? getSavedSessionModelOption(resolveSavedSessionSetting(completedRequestSession, ['imageStyle', 'expressGenerationImageStyle', 'image_style']), [])
+  const requestImageStyle = recordedRequest
+    ? getSavedSessionModelOption(resolveSavedSessionSetting(recordedRequest, ['imageStyle', 'expressGenerationImageStyle', 'image_style']), [])
     : selectedImageStyle;
-  const requestVideoModelSubType = completedRequestSession
-    ? getSavedSessionModelOption(resolveSavedSessionSetting(completedRequestSession, ['expressGenerativeVideoModelSubType', 'videoGenerationModelSubType', 'videoModelSubType', 'video_model_sub_type']), [])
+  const requestVideoModelSubType = recordedRequest
+    ? getSavedSessionModelOption(resolveSavedSessionSetting(recordedRequest, ['expressGenerativeVideoModelSubType', 'videoGenerationModelSubType', 'videoModelSubType', 'video_model_sub_type']), [])
     : selectedVideoModelSubType;
   const requestInferenceModel = getSavedSessionModelOption(
-    completedRequestSession ? sessionInferenceModelKey : '',
+    recordedRequest ? sessionInferenceModelKey : '',
     inferenceModelOptions,
     INFERENCE_MODEL_TYPES,
   ) || selectedInferenceModel;
-  const requestInferenceModelOptions = completedRequestSession && requestInferenceModel
+  const requestInferenceModelOptions = recordedRequest && requestInferenceModel
     && !inferenceModelOptions.some((option) => option.value === requestInferenceModel.value)
     ? [...inferenceModelOptions, requestInferenceModel]
     : inferenceModelOptions;
-  const savedInferenceEffort = resolveInferenceEffortFromSession(completedRequestSession);
+  const savedInferenceEffort = resolveInferenceEffortFromSession(recordedRequest);
   const requestInferenceEffort = savedInferenceEffort
     ? getInferenceEffortOption(savedInferenceEffort)
     : selectedInferenceEffort;
@@ -6192,20 +6154,11 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
           >{uiText("Log in to create")}</button>
         </div>
       )}
-      {/* ───────── HEADER ───────── */}
-      <div
-        className={`
-          ${surfaceCard}
-          ${VIDGENIE_CARD_CLASS} transition-shadow duration-300 hover:shadow-xl
-        `}
-      >
-        {/* 1️⃣ Heading */}
-        <div className="flex flex-col gap-3 text-left sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-          <div className="flex min-w-0 flex-1 flex-col items-stretch justify-center gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-start">
-            <div className="min-w-0 break-words text-lg font-semibold leading-tight tracking-tight sm:text-2xl">
-              {headerTitle}
-            </div>
-            <div className={`inline-flex w-full items-center justify-center gap-1 rounded-full p-1 sm:w-auto ${toggleShell}`}>
+      <div className={VIDGENIE_CARD_CLASS}>
+        <header className="video-composer-header">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="video-composer-title">{headerTitle}</h1>
+            <div className={`inline-flex items-center justify-center gap-1 rounded-full p-1 ${toggleShell}`}>
               <button
                 type="button"
                 disabled={isModeToggleDisabled}
@@ -6255,7 +6208,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             )}
           </div>
 
-          <div className="vidgenie-header-actions flex w-full flex-wrap items-center justify-center gap-2 sm:ml-auto sm:w-auto sm:justify-end">
+          <div className="vidgenie-header-actions flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto sm:justify-end">
             <div
               className={`
                 vidgenie-pricing-pill px-3 py-1.5 rounded-full text-center transition
@@ -6403,7 +6356,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             )}
 
           </div>
-        </div>
+        </header>
 
         {renderCompletedVideoActions('mt-3 w-full sm:w-auto sm:self-end')}
 
@@ -6442,7 +6395,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             <div className="group flex w-full flex-col-reverse">
               <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                 <SingleSelect
-                  value={selectedAspectRatioOption}
+                  value={requestAspectRatio}
                   onChange={(option) => saveCreationPreferences({ aspectRatio: option.value })}
                   options={aspectRatioOptions}
                   isDisabled={isFormDisabled}
@@ -6590,7 +6543,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
             <div className="group flex w-full flex-col-reverse">
               <div className={`relative z-10 w-full rounded-lg p-0 transition-transform duration-200 group-hover:translate-y-[-1px] group-hover:z-50 focus-within:z-50 ${controlShell}`}>
                 <SingleSelect
-                  value={selectedLanguageOption}
+                  value={requestLanguage}
                   onChange={setSelectedLanguageOption}
                   options={languageOptions}
                   isDisabled={isFormDisabled}
@@ -6615,8 +6568,10 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                   <input
                     id="vidgenie-enable-subtitles"
                     type="checkbox"
-                    checked={enableSubtitles}
-                    onChange={(e) => setEnableSubtitles(e.target.checked)}
+                    checked={requestSubtitles}
+                    onChange={(e) => hasAccountSubtitleDefault
+                      ? saveCreationPreferences({ enableSubtitles: e.target.checked })
+                      : setLegacySubtitles(e.target.checked)}
                     disabled={isFormDisabled}
                     className={`${choiceInputClasses} !mt-0`}
                   />
@@ -6632,7 +6587,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
           {isAdvancedOpen && (
             <div className="mt-3 space-y-5">
-              {subtitleGenerationEnabled && (
+              {canGenerateSubtitles && requestSubtitles && (
                 <div className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 ${advancedRowBg}`}>
                   <label
                     htmlFor="vidgenie-subtitle-language"
@@ -6642,17 +6597,10 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                   </label>
                   <select
                     id="vidgenie-subtitle-language"
-                    value={
-                      typeof selectedSubtitleLanguageOption === 'string'
-                        ? selectedSubtitleLanguageOption
-                        : selectedSubtitleLanguageOption?.value || ''
-                    }
-                    onChange={(event) => {
-                      const nextOption = subtitleLanguageOptions.find(
-                        (option) => option.value === event.target.value
-                      );
-                      setSelectedSubtitleLanguageOption(nextOption || subtitleLanguageOptions[0]);
-                    }}
+                    value={requestSubtitleLanguage}
+                    onChange={(event) => hasAccountSubtitleLanguage
+                      ? saveCreationPreferences({ subtitleLanguage: event.target.value })
+                      : setLegacySubtitleLanguage(event.target.value)}
                     disabled={isFormDisabled}
                     title={t(
                       "vidgenie.subtitleLanguageHelp",
@@ -6661,6 +6609,8 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                     )}
                     className={advancedCompactSelectClasses}
                   >
+                    {requestSubtitleLanguage && !subtitleLanguageOptions.some((option) => option.value === requestSubtitleLanguage) &&
+                      <option value={requestSubtitleLanguage}>{requestSubtitleLanguage}</option>}
                     {subtitleLanguageOptions.map((option) => (
                       <option key={option.value || 'same-as-audio'} value={option.value}>
                         {option.label}
@@ -7151,7 +7101,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                 placeholder={t("vidgenie.promptPlaceholder")}
                 name="promptText"
                 value={promptText}
-                maxLength={VIDGENIE_PROMPT_MAX_LENGTH}
+                maxLength={CREATE_PROMPT_MAX_LENGTH}
                 onChange={handlePromptTextChange}
               />
               <button
@@ -7423,7 +7373,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
                 )}
                 name="promptText"
                 value={promptText}
-                maxLength={VIDGENIE_PROMPT_MAX_LENGTH}
+                maxLength={CREATE_PROMPT_MAX_LENGTH}
                 onChange={handlePromptTextChange}
               />
             </div>
@@ -7438,11 +7388,7 @@ export default function OneshotEditor({ initialSessionRequestRef } = {}) {
 
       {showPublicationGallery && (
         <Suspense fallback={null}>
-          <CreatePublishedGallery
-            inferenceModel={isJsonMode ? jsonPublicationInput.inference_model : selectedInferenceModel?.value}
-            videoModel={isJsonMode ? jsonPublicationInput.video_model : selectedVideoModel?.value}
-            language={isJsonMode ? jsonPublicationInput.language : selectedLanguageOption?.value}
-          />
+          <CreatePublishedGallery videoModel={isJsonMode ? jsonPublicationInput.video_model : selectedVideoModel?.value} />
         </Suspense>
       )}
 

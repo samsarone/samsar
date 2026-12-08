@@ -27,3 +27,17 @@ test('Google Veo inline input reads Docker mounted images without a public URL',
   assert.equal(payload.mimeType, 'image/png');
   assert.equal(payload.bytesBase64Encoded, pngHeader.toString('base64'));
 });
+
+test('music-video requests silence native Veo with A/V flags and a service audio default', async t => {
+  const original = process.env.GOOGLE_VEO_GENERATE_AUDIO;
+  process.env.GOOGLE_VEO_GENERATE_AUDIO = 'true';
+  t.after(() => {
+    if (original === undefined) delete process.env.GOOGLE_VEO_GENERATE_AUDIO;
+    else process.env.GOOGLE_VEO_GENERATE_AUDIO = original;
+  });
+  const base = { prompt: 'Cross the stage', model: 'VEO3.1I2V' };
+  assert.equal((await __testOnly__.buildVeoRequest(base)).parameters.generateAudio, true);
+  const music = { ...base, generationType: 'music_video_scene', isAudioVideoLayer: true,
+    isAudioVideoGeneration: true, generateAudio: true, generate_audio: true };
+  assert.equal((await __testOnly__.buildVeoRequest(music)).parameters.generateAudio, false);
+});

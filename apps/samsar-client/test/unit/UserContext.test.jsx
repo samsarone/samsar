@@ -114,3 +114,17 @@ it('ignores an older profile response that arrives after a newer one', async () 
   await act(async () => { older.resolve({ data: { _id: 'old-user' } }); await first; });
   expect(result.current.user).toEqual({ _id: 'new-user' });
 });
+
+it('applies a saved assistant preference to its owner without starting an account refresh', async () => {
+  const { result } = renderHook(useUser, { wrapper: UserProvider });
+  const profile = { _id: 'owner', selectedInferenceModel: 'gemini-4-carbon' };
+  axios.get.mockResolvedValue({ data: profile });
+  await act(async () => { await result.current.getUserAPI(); });
+  act(() => result.current.applySavedAssistantModel('owner', 'gpt-6.2-astra'));
+  expect(result.current.user).toEqual({ ...profile, selectedAssistantModel: 'gpt-6.2-astra' });
+  expect(result.current.userFetching).toBe(false);
+  expect(axios.get).toHaveBeenCalledTimes(1);
+  act(() => result.current.setUser({ _id: 'another-owner' }));
+  act(() => result.current.applySavedAssistantModel('owner', 'claude-fable-5.2'));
+  expect(result.current.user).toEqual({ _id: 'another-owner' });
+});

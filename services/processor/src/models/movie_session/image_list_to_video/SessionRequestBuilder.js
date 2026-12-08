@@ -517,7 +517,7 @@ export async function requestImageListToVideGeneration(userId, payload) {
 
     imageModel = IMAGE_LIST_TO_VIDEO_DEFAULT_IMAGE_EDIT_MODEL,
     requestMusicGeneration,
-    videoGenerationModel = 'RUNWAYML',
+    videoGenerationModel = 'HAPPYWANI2V',
     videoGenerationModelSubType,
     themeJson,
     imageStyle,
