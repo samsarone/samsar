@@ -1,3 +1,7 @@
+## Repository archived
+
+This repository is read-only and will receive no further updates. For the latest deployment, visit [app.samsar.one](https://app.samsar.one).
+
 <h1 align="center">
   <a href="https://app.samsar.one">
     <img src="docs/brand/samsar-text-logo.svg" alt="Samsar" width="180">
