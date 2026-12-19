@@ -8,7 +8,6 @@ import { getDBConnectionString } from '../DBString.js';
 import { createNewAudioLayer, getVideoSessionById, createCompletedAudioLayer } from '../VideoSession.js';
 
 import GeneratedMusic from "../../schema/generations/GeneratedMusic.js";
-import User from '../../schema/User.js';
 
 import path from 'path';
 import Fuse from 'fuse.js';
@@ -45,7 +44,7 @@ import fs from 'fs';
 import { downloadRemoteLinks } from "./AudioUtils.js";
 import ffmpeg from 'fluent-ffmpeg';
 import { promisify } from 'util';
-import { maybeTriggerAutoRecharge } from '../AutoRecharge.js';
+import { deductGenerationCredits } from '../GenerationCredits.js';
 import { withProcessorFfmpegResources } from '../../utils/FfmpegResources.js';
 import {
   findTTSSpeaker,
@@ -486,23 +485,9 @@ export async function createGenerateAudioRequest(userId, payload, updateCredits 
 
   if (updateCredits && !shouldBypassGenerationCredits()) {
 
-    let creditsIncrement = -1;
-
-    if (generationType === 'music') {
-      creditsIncrement = -2;
-    }
-    const updateResult = await User.updateOne(
-      { _id: userId, generationCredits: { $gt: 0 } },
-      { $inc: { generationCredits: creditsIncrement } }
-    );
-
-    // If no documents were updated, it means the user either doesn't exist or doesn't have enough credits
-    if (updateResult.modifiedCount === 0) {
-      throw new Error('Insufficient credits');
-    }
-
-    await maybeTriggerAutoRecharge(userId);
-
+    await deductGenerationCredits(userId, generationType === 'music' ? 2 : 1, {
+      source: 'audio_generation', metadata: { sessionId, generationType, model },
+    });
   }
 
   const audioLayerCreatePayload = {
@@ -794,20 +779,10 @@ export async function getAudioGenerationStatus(sessionId) {
 
 export async function updateCreditsAndCreateGenerateSpeechRequest(userId, payload, updateCredits = true) {
 
-  if (updateCredits) {
-
-    await getDBConnectionString();
-    const updateResult = await User.updateOne(
-      { _id: userId, generationCredits: { $gt: 0 } },
-      { $inc: { generationCredits: -1 } }
-    );
-
-    // If no documents were updated, it means the user either doesn't exist or doesn't have enough credits
-    if (updateResult.modifiedCount === 0) {
-      return;
-    }
-
-    await maybeTriggerAutoRecharge(userId);
+  if (updateCredits && !shouldBypassGenerationCredits()) {
+    await deductGenerationCredits(userId, 1, {
+      source: 'speech_generation', metadata: { sessionId: payload.sessionId },
+    });
   }
 
 

@@ -1,3 +1,4 @@
+import { requireCredits } from '@samsar/db';
 // Kept byte-identical in processor and express listener; neither service imports
 // another service's runtime. The parity test protects the settlement contract.
 export const HOSTED_AGENT_BILLING_VERSION = 2;
@@ -16,11 +17,11 @@ export function hasHostedAgentProviderOverrides(session = {}) {
 }
 
 export function buildHostedAgentQuote(estimate, metadata = {}) {
-  const durationSeconds = number(estimate.durationSeconds);
-  const rates = Object.fromEntries(Object.entries(estimate.stages || {}).map(([stage, item]) => [stage, number(item.creditsPerSecond)]));
+  const durationSeconds = requireCredits(estimate.durationSeconds);
+  const rates = Object.fromEntries(Object.entries(estimate.stages || {}).map(([stage, item]) => [stage, requireCredits(item.creditsPerSecond, true)]));
   const rate = Object.values(rates).reduce((sum, value) => sum + value, 0);
   if (!durationSeconds || !rate) throw new Error('A positive hosted-agent duration and price are required.');
-  return { ...metadata, durationSeconds, rates, rate, credits: Math.ceil(durationSeconds * rate), pricingVersion: 'agent-allocation-v2' };
+  return { ...metadata, durationSeconds, rates, rate, credits: requireCredits(Math.ceil(durationSeconds * rate)), pricingVersion: 'agent-allocation-v2' };
 }
 
 export function resolveHostedAgentFinalDuration(session) {

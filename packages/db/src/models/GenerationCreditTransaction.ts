@@ -7,7 +7,7 @@ export function createSchema(connection: Connection, context: SchemaContext) {
   const schema = new Schema({
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true, required: true },
     apiKeyId: { type: Schema.Types.ObjectId, default: null, index: ownsIdempotencyIndex },
-    amount: { type: Number, required: true },
+    amount: { type: Number, required: true, validate: (v: number) => v > 0 && v <= Number.MAX_SAFE_INTEGER },
     direction: { type: String, enum: ['debit', 'credit'], required: true },
     source: { type: String, index: true },
     idempotencyKey: { type: String, default: ownsIdempotencyIndex ? null : undefined },

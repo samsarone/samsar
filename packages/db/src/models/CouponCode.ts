@@ -14,6 +14,8 @@ export function createSchema(connection: Connection) {
     redemptionEndDate: Date,
     redemptionActive: Boolean,
     redeemedUsers: [String],
+    // Only post-migration claims have a ledger receipt, keyed by user ID.
+    creditClaims: { type: Schema.Types.Mixed, default: undefined, select: false },
 
     isPercentRedemption: Boolean,
 

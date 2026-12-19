@@ -1,8 +1,9 @@
+import { shouldBypassGenerationCredits } from '../../utils/EnvironmentUtils.js';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import OpenAI from 'openai';
 import { getDBConnectionString } from '../DBString.js';
-import { creditGenerationCredits, deductGenerationCredits } from '../GenerationCredits.js';
+import { refundGenerationDebit, deductGenerationCredits } from '../GenerationCredits.js';
 import { creditExternalUserCredits, deductExternalUserCredits } from '../external/User.js';
 import EmbeddingTemplate from '../../schema/embeddings/EmbeddingTemplate.js';
 import EmbeddingRecord from '../../schema/embeddings/EmbeddingRecord.js';
@@ -2252,7 +2253,7 @@ async function chargeEmbeddingTokens({
   countAsRequest = false,
 }) {
   const creditsToCharge = calculateCreditsForTokens(tokenCount, pricingMultiplier);
-  if (!creditsToCharge) {
+  if (shouldBypassGenerationCredits() || !creditsToCharge) {
     return { creditsCharged: 0, remainingCredits: null };
   }
 
@@ -2270,6 +2271,7 @@ async function chargeEmbeddingTokens({
     ? await deductExternalUserCredits({
         externalUser,
         credits: creditsToCharge,
+        source, metadata: billingMetadata,
         countAsRequest,
       })
     : await deductGenerationCredits(userId, creditsToCharge, {
@@ -2278,12 +2280,14 @@ async function chargeEmbeddingTokens({
       });
 
   return {
+    transactionId: deduction?.transactionId,
     creditsCharged: creditsToCharge,
     remainingCredits: deduction?.remainingCredits ?? null,
   };
 }
 
 async function refundEmbeddingTokens({
+  transactionId,
   userId,
   externalUser = null,
   tokenCount,
@@ -2311,9 +2315,9 @@ async function refundEmbeddingTokens({
   const credit = externalUser?._id
     ? await creditExternalUserCredits({
         externalUser,
-        credits: creditsToRefund,
+        transactionId, source, metadata: billingMetadata,
       })
-    : await creditGenerationCredits(userId, creditsToRefund, {
+    : await refundGenerationDebit(userId, transactionId, {
         source,
         metadata: billingMetadata,
       });
@@ -2358,7 +2362,7 @@ async function chargeUrlCrawlCredits({
   extraMetadata = null,
 }) {
   const creditsToCharge = calculateFirecrawlBillingCredits(firecrawlCreditsUsed);
-  if (!creditsToCharge) {
+  if (shouldBypassGenerationCredits() || !creditsToCharge) {
     return { creditsCharged: 0, remainingCredits: null };
   }
 
@@ -2377,12 +2381,14 @@ async function chargeUrlCrawlCredits({
   });
 
   return {
+    transactionId: deduction?.transactionId,
     creditsCharged: creditsToCharge,
     remainingCredits: deduction?.remainingCredits ?? null,
   };
 }
 
 async function refundUrlCrawlCredits({
+  transactionId,
   userId,
   urlCount,
   firecrawlCreditsUsed,
@@ -2392,12 +2398,12 @@ async function refundUrlCrawlCredits({
   extraMetadata = null,
 }) {
   const creditsToRefund = calculateFirecrawlBillingCredits(firecrawlCreditsUsed);
-  if (!creditsToRefund) {
+  if (shouldBypassGenerationCredits() || !creditsToRefund) {
     return { creditsRefunded: 0, remainingCredits: null };
   }
 
-  const credit = await creditGenerationCredits(userId, creditsToRefund, {
-    source,
+  const credit = await refundGenerationDebit(userId, transactionId, {
+    source, amount: creditsToRefund,
     metadata: {
       ...buildUrlCrawlBillingMetadata({
         urlCount,
@@ -3623,7 +3629,7 @@ async function createEmbeddingsFromRecords({
   const { normalized: normalizedDocs, tokenCount, tokenCounts } = prepareEmbeddingInputs(docs);
   let creditsCharged = 0;
   let remainingCredits = null;
-  let charged = false;
+  let debitReceipt;
 
   try {
     const billing = await chargeEmbeddingTokens({
@@ -3639,7 +3645,7 @@ async function createEmbeddingsFromRecords({
     });
     creditsCharged = billing.creditsCharged;
     remainingCredits = billing.remainingCredits;
-    charged = true;
+    debitReceipt = billing.transactionId;
   } catch (error) {
     throw error;
   }
@@ -3667,8 +3673,9 @@ async function createEmbeddingsFromRecords({
       tokenCounts,
     });
   } catch (error) {
-    if (charged) {
+    if (debitReceipt) {
       await refundEmbeddingTokens({
+        transactionId: debitReceipt,
         userId,
         externalUser,
         tokenCount,
@@ -3819,6 +3826,7 @@ export async function createEmbeddingsFromUrls({
     );
     if (!normalizedError.jobId && estimatedFirecrawlCredits > 0) {
       const refund = await refundUrlCrawlCredits({
+        transactionId: initialCrawlCharge.transactionId,
         userId,
         urlCount: normalizedUrls.length,
         firecrawlCreditsUsed: estimatedFirecrawlCredits,
@@ -3933,6 +3941,7 @@ export async function createEmbeddingsFromUrls({
     remainingCredits = extraCharge.remainingCredits ?? remainingCredits;
   } else if (crawlCreditDelta < 0) {
     const refund = await refundUrlCrawlCredits({
+      transactionId: initialCrawlCharge.transactionId,
       userId,
       urlCount: normalizedUrls.length,
       firecrawlCreditsUsed: Math.abs(crawlCreditDelta),
@@ -4148,7 +4157,7 @@ export async function updateEmbeddingsForTemplate({
     const { normalized: normalizedDocs, tokenCount, tokenCounts } = prepareEmbeddingInputs(docs);
     let creditsCharged = 0;
     let remainingCredits = null;
-    let charged = false;
+    let debitReceipt;
 
     stage = 'charge_tokens';
     try {
@@ -4160,7 +4169,7 @@ export async function updateEmbeddingsForTemplate({
       });
       creditsCharged = billing.creditsCharged;
       remainingCredits = billing.remainingCredits;
-      charged = true;
+      debitReceipt = billing.transactionId;
     } catch (error) {
       throw error;
     }
@@ -4173,8 +4182,9 @@ export async function updateEmbeddingsForTemplate({
         tokenCounts,
       });
     } catch (error) {
-      if (charged) {
+      if (debitReceipt) {
         await refundEmbeddingTokens({
+          transactionId: debitReceipt,
           userId,
           tokenCount,
           source: 'embedding_update_refund',
@@ -4463,7 +4473,7 @@ export async function searchEmbeddings({
   const { normalized: normalizedQuery, tokenCount, tokenCounts } = prepareEmbeddingInputs([resolvedQuery]);
   let creditsCharged = 0;
   let remainingCredits = null;
-  let charged = false;
+  let debitReceipt;
 
   try {
     const billing = await chargeEmbeddingTokens({
@@ -4474,7 +4484,7 @@ export async function searchEmbeddings({
     });
     creditsCharged = billing.creditsCharged;
     remainingCredits = billing.remainingCredits;
-    charged = true;
+    debitReceipt = billing.transactionId;
   } catch (error) {
     throw error;
   }
@@ -4486,8 +4496,9 @@ export async function searchEmbeddings({
       tokenCounts,
     });
   } catch (error) {
-    if (charged) {
+    if (debitReceipt) {
       await refundEmbeddingTokens({
+        transactionId: debitReceipt,
         userId,
         tokenCount,
         source: `${billingSource}_refund`,

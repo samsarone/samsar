@@ -1,3 +1,4 @@
+import { debitDelta, mirrorWrite, requireCredits } from '@samsar/db';
 import { getDBConnectionString } from './DBString.js';
 import VideoSession from './schema/VideoSession.js';
 import User from './schema/User.js';
@@ -330,7 +331,7 @@ async function recordGenerationCreditTransaction(
 async function deductInternalUserCredits({ userId, creditsCharged, stageMetadata }, dependencies) {
   const updatedUser = await dependencies.User.findOneAndUpdate(
     { _id: userId, generationCredits: { $gte: creditsCharged } },
-    { $inc: { generationCredits: -creditsCharged } },
+    { $inc: { generationCredits: debitDelta(creditsCharged) } },
     { new: true, projection: { generationCredits: 1 } },
   );
 
@@ -400,13 +401,13 @@ async function chargeExternalStage({ sessionData, creditsCharged, stageMetadata 
     await dependencies.ExternalUser.findByIdAndUpdate(externalUser._id, {
       $inc: { totalCreditsUsed: creditsCharged },
       $set: { generationCredits: remainingCredits, lastActivityAt: new Date() },
-    });
+    }, mirrorWrite(remainingCredits));
   } else {
     const updatedExternalUser = await dependencies.ExternalUser.findOneAndUpdate(
       { _id: externalUser._id, generationCredits: { $gte: creditsCharged } },
       {
         $inc: {
-          generationCredits: -creditsCharged,
+          generationCredits: debitDelta(creditsCharged),
           totalCreditsUsed: creditsCharged,
         },
         $set: {
@@ -500,7 +501,7 @@ export async function chargeExpressVideoStageCredits({ sessionId, stageKey }, de
     normalizedStageKey,
   );
   const creditsCharged = Number.isFinite(durationSeconds) && durationSeconds > 0
-    ? Math.ceil(durationSeconds * creditsPerSecond)
+    ? requireCredits(Math.ceil(durationSeconds * creditsPerSecond), true)
     : 0;
   const stageMetadata = buildStageMetadata({
     sessionData,

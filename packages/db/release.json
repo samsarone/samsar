@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4",
-  "sourceSha256": "2cbc7a2129bd875ab0a60f415c3966d4ca6a8236f791642093130c32fd383964",
-  "integrity": "sha512-00m2LSQpgpbQ1PzshoSu+JuaZmZEAsZnf6Lti40pSEp2RjAw5Ig9hmzhBHSe3BJDI8Uyeo9isWQESZcagedHIw=="
+  "version": "1.0.5-security.1",
+  "sourceSha256": "ee95ec1da3df32eba80fdf18945383234111500b626b6ba38c50f6fbcda83f26",
+  "integrity": "sha512-YaWnr0nUeacM7HzwdUPMvp0KfRaIKjjlIpxmpbDMOYxGq9BM02tb4MVR7CTCEtVWNOGnyJXg3/inhZMbKg+ojA=="
 }

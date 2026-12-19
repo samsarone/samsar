@@ -133,7 +133,7 @@ Workers reload and validate provider-visible URLs before dispatch. Browser previ
 
 ## External access
 
-Studio and processor ports are published on the host even when the optional reverse proxy is disabled. Use firewall rules or localhost-only bindings to restrict access.
+Studio and the processor publish ports 3000 and 3002 on `127.0.0.1` only. For private access from a workstation, run `ssh -N -L 3000:127.0.0.1:3000 -L 3002:127.0.0.1:3002 user@host` and open `http://localhost:3000`. To publish Studio and the API, explicitly configure the reverse proxy. Review any existing firewall rules and tunnels separately. Provider, storage and media integrations can still make outbound connections.
 
 The wizard can configure nginx for a public domain, public IP, or private IP. Domain installs need DNS A records pointing to the host. IP installs use `http://<ip>` for Studio and `http://<ip>/api` for the processor/media base. Set a strong admin password before opening access.
 

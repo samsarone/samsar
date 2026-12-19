@@ -1,3 +1,5 @@
+import { isStandaloneEdition } from '../utils/EnvironmentUtils.js';
+import { requireHostedFunding } from '../billing/HostedFunding.js';
 import Stripe from 'stripe';
 import 'dotenv/config';
 
@@ -7,7 +9,7 @@ import { getDBConnectionString } from './DBString.js';
 import { createUserPaymentRecord } from './Payment.js';
 import { createInvoiceNotificationFromInvoice } from './InvoiceNotification.js';
 import { storeStripeReceiptPdf } from './Receipt.js';
-import { creditGenerationCredits } from './GenerationCredits.js';
+import { applyCreditsOnce } from '../billing/PaidCredits.js';
 import {
   buildAppUrl,
   getBillingPortalUrl,
@@ -118,6 +120,7 @@ const ensureStripeCustomerForUser = async (user) => {
 const getClientAppUrl = () => resolveTrustedAppBaseUrl(CLIENT_APP, CLIENT_APP_DEFAULT);
 
 export async function createAutoRechargeSetupSession(userOrUserId, options = {}) {
+  requireHostedFunding();
   await getDBConnectionString();
   const user =
     typeof userOrUserId === 'string'
@@ -157,6 +160,7 @@ export async function createAutoRechargeSetupSession(userOrUserId, options = {})
 }
 
 export async function saveAutoRechargeSettings(userId, payload = {}) {
+  requireHostedFunding();
   await getDBConnectionString();
   const user = await User.findById(userId);
   if (!user) throw new Error('User not found');
@@ -257,6 +261,7 @@ export async function saveAutoRechargeSettings(userId, payload = {}) {
 }
 
 export async function updateAutoRechargeThreshold(userId, payload = {}) {
+  requireHostedFunding();
   await getDBConnectionString();
   const user = await User.findById(userId);
   if (!user) throw new Error('User not found');
@@ -298,6 +303,7 @@ export async function updateAutoRechargeThreshold(userId, payload = {}) {
 }
 
 export async function checkAndTriggerAutoRecharge(userId, options = {}) {
+  if (isStandaloneEdition()) return { status: 'skipped', reason: 'standalone' };
   await getDBConnectionString();
   const user = await User.findById(userId);
   if (!user) throw new Error('User not found');
@@ -489,6 +495,7 @@ export async function cancelAutoRecharge(userId) {
 }
 
 export async function handleAutoRechargeInvoicePayment(invoice, user) {
+  requireHostedFunding();
   await getDBConnectionString();
 
   const amountPaidCents = Math.max(0, Math.round(toNumber(invoice?.amount_paid, 0)));
@@ -557,7 +564,8 @@ export async function handleAutoRechargeInvoicePayment(invoice, user) {
 
   let creditsApplied = creditsAlreadyApplied ? existingPayment.creditsApplied : 0;
   if (shouldApplyCredits && paymentRecord?._id) {
-    const creditResult = await applyCreditsOnceForInvoice({
+    const creditResult = await applyCreditsOnce({
+      source: 'auto_recharge',
       userId: user._id,
       paymentRecordId: paymentRecord._id,
       creditsToApply: creditsForRecord,
@@ -598,40 +606,6 @@ export async function handleAutoRechargeInvoicePayment(invoice, user) {
   }
 
   return creditsToAdd;
-}
-
-async function applyCreditsOnceForInvoice({ userId, paymentRecordId, creditsToApply, metadata }) {
-  const credits = Number(creditsToApply);
-  if (!userId || !paymentRecordId || !Number.isFinite(credits) || credits <= 0) {
-    return { applied: false };
-  }
-
-  const claimResult = await UserPayment.updateOne(
-    { _id: paymentRecordId, creditsApplied: { $lte: 0 } },
-    { $set: { creditsApplied: credits } }
-  );
-
-  if (!claimResult || claimResult.modifiedCount === 0) {
-    return { applied: false };
-  }
-
-  try {
-    await creditGenerationCredits(userId, credits, {
-      source: 'auto_recharge',
-      metadata,
-    });
-    return { applied: true, creditsApplied: credits };
-  } catch (err) {
-    try {
-      await UserPayment.updateOne(
-        { _id: paymentRecordId, creditsApplied: credits },
-        { $set: { creditsApplied: 0 } }
-      );
-    } catch (rollbackErr) {
-      console.error('Failed to roll back creditsApplied after credit error:', rollbackErr.message);
-    }
-    throw err;
-  }
 }
 
 export async function maybeTriggerAutoRecharge(userId) {

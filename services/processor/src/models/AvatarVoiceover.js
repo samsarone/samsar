@@ -40,7 +40,7 @@ import {
 import { applyAudioLayerManualVolumeDefaults } from '../utils/AudioVolumeAutomation.js';
 import { extendSessionTimelineToCustomSpeechEnd } from './video/SessionTimelineExtension.js';
 import {
-  creditGenerationCredits,
+  refundGenerationDebit,
   deductGenerationCredits,
 } from './GenerationCredits.js';
 import {
@@ -1999,7 +1999,7 @@ export async function requestGenerateAvatarVideoFromHints(userId, payload = {}) 
       error: message,
     });
     if (shouldChargeCredits && creditsToCharge > 0) {
-      await creditGenerationCredits(userId, creditsToCharge, {
+      await refundGenerationDebit(userId, creditResult.transactionId, {
         source: 'avatar_voiceover_video_refund',
         metadata: {
           taskId: task._id.toString(),

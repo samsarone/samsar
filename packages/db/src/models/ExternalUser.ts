@@ -1,3 +1,4 @@
+import { guardWallet } from '../credits.js';
 import type { Connection } from 'mongoose';
 import type { SchemaContext } from '../context.js';
 
@@ -40,5 +41,6 @@ export function createSchema(connection: Connection, context: SchemaContext) {
     lastPurchaseAt: { type: Date, default: null },
     lastActivityAt: { type: Date, default: null },
   }, { timestamps: true, strict: false });
+  guardWallet(schema, 'ExternalUser');
   return schema;
 }

@@ -1,3 +1,4 @@
+import { requireCredits } from '@samsar/db';
 import { buildHostedAgentQuote, hasHostedAgentProviderOverrides } from '../billing/HostedAgentUsage.js';
 import VideoSession from '../schema/VideoSession.js';
 import ExternalUserRequest from '../schema/ExternalUserRequest.js';
@@ -398,7 +399,7 @@ export function estimateExpressVideoCreditsForPreflight({
     const surchargeCreditsPerSecond = customStage
       ? 0
       : getStageSurchargeCreditsPerSecond(sessionData, stageKey);
-    const creditsPerSecond = baseCreditsPerSecond + surchargeCreditsPerSecond;
+    const creditsPerSecond = requireCredits(baseCreditsPerSecond + surchargeCreditsPerSecond, true);
     const creditsCharged = billableDuration > 0 && creditsPerSecond > 0
       ? Math.ceil(billableDuration * creditsPerSecond)
       : 0;
@@ -509,7 +510,7 @@ export async function assertSufficientExpressVideoCreditsForPreflight({
       !hasHostedAgentProviderOverrides({ custom_adapters: customAdapters, samsarExternalProviderStages })) {
     estimate.totalCredits = buildHostedAgentQuote(estimate).credits;
   }
-  const requiredCredits = Math.ceil(Number(estimate.totalCredits) || 0);
+  const requiredCredits = Math.ceil(requireCredits(estimate.totalCredits, true));
   const availableCredits = await resolveCreditBalance(userId, payload);
 
   if (requiredCredits > availableCredits) {
@@ -703,9 +704,9 @@ export async function chargeExpressVideoStageCredits({
     pricingRateClass,
   );
   const surchargeCreditsPerSecond = getStageSurchargeCreditsPerSecond(sessionData, normalizedStageKey);
-  const creditsPerSecond = baseCreditsPerSecond + surchargeCreditsPerSecond;
+  const creditsPerSecond = requireCredits(baseCreditsPerSecond + surchargeCreditsPerSecond, true);
   const creditsCharged = Number.isFinite(durationSeconds) && durationSeconds > 0
-    ? Math.ceil(durationSeconds * creditsPerSecond)
+    ? requireCredits(Math.ceil(durationSeconds * creditsPerSecond), true)
     : 0;
   const stageMetadata = buildStageMetadata({
     sessionData,

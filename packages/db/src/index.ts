@@ -3,6 +3,7 @@ import type { SchemaContext } from './context.js';
 import { schemas } from './registry.js';
 
 export type { SchemaContext } from './context.js';
+export { requireCredits, debitDelta, creditWrite, mirrorWrite, initializeLocalAdminCredits } from './credits.js';
 export { INTERACTIVE_PUBLICATION_SCHEMA, INTERACTIVE_VIDEO_MANIFEST_SCHEMA } from './models/InteractivePublication.js';
 
 export type SchemaName = keyof typeof schemas;

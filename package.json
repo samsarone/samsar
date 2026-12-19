@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test": "node --test scripts/*.test.mjs apps/setup-wizard/*.test.mjs apps/setup-wizard/src/constants/*.test.js apps/samsar-client/src/utils/*.test.mjs deploy/compose/media-tunnel-controller/*.test.mjs packages/*/*.test.mjs services/docker-cleanup/test/*.test.js services/processor/src/utils/NetworkOutagePolicy.test.js",
+    "test": "node --test scripts/*.test.mjs apps/setup-wizard/*.test.mjs apps/setup-wizard/src/constants/*.test.js apps/samsar-client/src/utils/*.test.mjs deploy/compose/media-tunnel-controller/*.test.mjs packages/*/*.test.mjs services/docker-cleanup/test/*.test.js services/processor/src/utils/NetworkOutagePolicy.test.js services/processor/src/utils/QuickVideoBilling.test.js services/processor/src/billing/ClientBillingInput.test.js",
     "test:argon-migration": "npm run test:carbon-migration",
     "test:carbon-migration": "node --test scripts/gemini-argon-*.integration.mjs",
     "test:astra-migration": "node --test scripts/gpt-astra-migration.integration.mjs",

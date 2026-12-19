@@ -1,4 +1,5 @@
-const amount = value => Math.max(0, Number(value) || 0);
+import { requireCredits } from '@samsar/db';
+const amount = value => requireCredits(value, true);
 
 // Refund arguments are cumulative targets, never repeated increments. A durable
 // pending operation serializes increases; wallet/ledger callbacks are idempotent.
@@ -22,6 +23,11 @@ export function createCappedRefund({ Record, initialize, applyRefund }) {
       }
       if (state.pendingOperation) {
         const operation = state.pendingOperation;
+        if (operation.id !== `request-refund:${recordId}:${state.revision}` ||
+            amount(operation.target) > amount(state.ceiling) ||
+            requireCredits(operation.delta) !== operation.target - amount(state.refunded)) {
+          throw new Error('Refund does not match the charged amount.');
+        }
         const result = await applyRefund(record, operation);
         await Record.updateOne({ _id: recordId, 'refundSettlement.pendingOperation.id': operation.id }, { $set: {
           ...operation.fields,

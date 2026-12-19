@@ -4,14 +4,8 @@ const AUXILIARY_OPERATION_MULTIPLIER = 2;
 const SAMSAR_CREDITS_PER_USD = 100;
 const SAMSAR_USD_PER_CREDIT = 1 / SAMSAR_CREDITS_PER_USD;
 const UTILITY_USD_RATES = Object.freeze({
-  firecrawl: Object.freeze({
-    usdPerCredit: 0.009,
-  }),
   elevenlabsTts: Object.freeze({
     usdPer1kCharacters: 0.12,
-  }),
-  elevenlabsStt: Object.freeze({
-    usdPerHour: 0.22,
   }),
   samsar: Object.freeze({
     creditsPerUsd: SAMSAR_CREDITS_PER_USD,
@@ -83,25 +77,7 @@ function normalizeUtilityType(payload = {}) {
   throw buildError(`Unsupported utility_type "${rawValue}".`);
 }
 
-function normalizePositiveNumber(value) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
 function resolveElevenLabsCharacterCount(payload = {}) {
-  const explicitCharacters =
-    payload.elevenlabs_characters_used ??
-    payload.elevenlabsCharactersUsed ??
-    payload.elevenlabs_character_count ??
-    payload.elevenlabsCharacterCount ??
-    payload.characters ??
-    payload.character_count ??
-    payload.characterCount;
-  const normalizedCharacters = normalizePositiveNumber(explicitCharacters);
-  if (normalizedCharacters > 0) {
-    return Math.ceil(normalizedCharacters);
-  }
-
   const text =
     typeof payload.text === 'string'
       ? payload.text
@@ -110,62 +86,6 @@ function resolveElevenLabsCharacterCount(payload = {}) {
         : '';
 
   return text.length > 0 ? text.length : 0;
-}
-
-function resolveElevenLabsDurationHours(payload = {}) {
-  const durationMs =
-    payload.elevenlabs_duration_ms ??
-    payload.elevenlabsDurationMs ??
-    payload.duration_ms ??
-    payload.durationMs;
-  const normalizedDurationMs = normalizePositiveNumber(durationMs);
-  if (normalizedDurationMs > 0) {
-    return normalizedDurationMs / 3_600_000;
-  }
-
-  const durationSeconds =
-    payload.elevenlabs_duration_seconds ??
-    payload.elevenlabsDurationSeconds ??
-    payload.duration_seconds ??
-    payload.durationSeconds;
-  const normalizedDurationSeconds = normalizePositiveNumber(durationSeconds);
-  if (normalizedDurationSeconds > 0) {
-    return normalizedDurationSeconds / 3_600;
-  }
-
-  const durationMinutes =
-    payload.elevenlabs_duration_minutes ??
-    payload.elevenlabsDurationMinutes ??
-    payload.duration_minutes ??
-    payload.durationMinutes;
-  const normalizedDurationMinutes = normalizePositiveNumber(durationMinutes);
-  if (normalizedDurationMinutes > 0) {
-    return normalizedDurationMinutes / 60;
-  }
-
-  const durationHours =
-    payload.elevenlabs_duration_hours ??
-    payload.elevenlabsDurationHours ??
-    payload.duration_hours ??
-    payload.durationHours;
-  const normalizedDurationHours = normalizePositiveNumber(durationHours);
-  if (normalizedDurationHours > 0) {
-    return normalizedDurationHours;
-  }
-
-  return 0;
-}
-
-function resolveFirecrawlCreditsUsed(payload = {}) {
-  const creditsUsed =
-    payload.firecrawl_credits_used ??
-    payload.firecrawlCreditsUsed ??
-    payload.firecrawl_credit_count ??
-    payload.firecrawlCreditCount ??
-    payload.credits_used ??
-    payload.creditsUsed;
-
-  return normalizePositiveNumber(creditsUsed);
 }
 
 function calculateCreditsFromUsd(costUsd) {
@@ -188,7 +108,7 @@ export function calculateExternalUserUtilityCharge(payload = {}) {
     provider = 'elevenlabs';
     const characters = resolveElevenLabsCharacterCount(payload);
     if (characters <= 0) {
-      throw buildError('text or characters is required for elevenlabs_tts charges.');
+      throw buildError('Source text is required for elevenlabs_tts charges.');
     }
 
     costUsd = (characters / 1000) * UTILITY_USD_RATES.elevenlabsTts.usdPer1kCharacters;
@@ -196,34 +116,10 @@ export function calculateExternalUserUtilityCharge(payload = {}) {
       characters,
       usdPer1kCharacters: UTILITY_USD_RATES.elevenlabsTts.usdPer1kCharacters,
     };
-  } else if (utilityType === 'elevenlabs_stt') {
-    provider = 'elevenlabs';
-    const durationHours = resolveElevenLabsDurationHours(payload);
-    if (durationHours <= 0) {
-      throw buildError(
-        'duration_ms, duration_seconds, duration_minutes, or duration_hours is required for elevenlabs_stt charges.',
-      );
-    }
-
-    costUsd = durationHours * UTILITY_USD_RATES.elevenlabsStt.usdPerHour;
-    units = {
-      durationHours,
-      durationMinutes: durationHours * 60,
-      durationSeconds: durationHours * 3600,
-      usdPerHour: UTILITY_USD_RATES.elevenlabsStt.usdPerHour,
-    };
-  } else if (utilityType === 'firecrawl') {
-    provider = 'firecrawl';
-    const firecrawlCreditsUsed = resolveFirecrawlCreditsUsed(payload);
-    if (firecrawlCreditsUsed <= 0) {
-      throw buildError('firecrawl_credits_used is required for firecrawl charges.');
-    }
-
-    costUsd = firecrawlCreditsUsed * UTILITY_USD_RATES.firecrawl.usdPerCredit;
-    units = {
-      firecrawlCreditsUsed,
-      usdPerCredit: UTILITY_USD_RATES.firecrawl.usdPerCredit,
-    };
+  } else {
+    // This standalone endpoint has no provider receipt or measured media.
+    // Do not settle caller-reported transcription time or crawl usage.
+    throw buildError('This utility requires server-verified usage.', 422);
   }
 
   return {
@@ -268,7 +164,7 @@ export async function chargeExternalUserUtilityUsage({
       pricingMultiplier: quote.pricingMultiplier,
       creditsCalculated: quote.credits,
       units: quote.units,
-      ...normalizedMetadata,
+      clientMetadata: normalizedMetadata,
     },
   });
 

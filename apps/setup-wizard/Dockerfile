@@ -35,11 +35,13 @@ COPY openrouterValidation.mjs ./openrouterValidation.mjs
 COPY gmiCloudValidation.mjs ./gmiCloudValidation.mjs
 COPY genblazeCompose.mjs ./genblazeCompose.mjs
 COPY composeRecovery.mjs ./composeRecovery.mjs
+COPY localServices.mjs ./localServices.mjs
 COPY storageConfig.mjs ./storageConfig.mjs
 COPY backblazeValidation.mjs ./backblazeValidation.mjs
 COPY src/constants/providerEnvironment.js ./src/constants/providerEnvironment.js
 COPY src/constants/configurationEnvironment.js ./src/constants/configurationEnvironment.js
 
+ENV SAMSAR_SETUP_USE_COMPOSE_EXEC=1
 ENV SETUP_WIZARD_STATIC_DIR=/app/dist
 EXPOSE 80
 CMD ["node", "server.mjs"]

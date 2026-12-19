@@ -1,6 +1,6 @@
 {
   "name": "@samsar/db",
-  "version": "1.0.4",
+  "version": "1.0.5-security.1",
   "private": true,
   "description": "Shared TypeScript Mongoose schemas for Samsar services",
   "type": "module",

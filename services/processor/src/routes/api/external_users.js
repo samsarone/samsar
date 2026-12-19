@@ -1325,7 +1325,7 @@ async function handleExternalPaymentStatus(req, res) {
 
       let status = 'pending';
       if (mode === 'payment') {
-        if (paymentStatus === 'paid' || paymentIntentStatus === 'succeeded') {
+        if (paymentStatus === 'paid') {
           status = 'succeeded';
         } else if (sessionStatus === 'expired' || paymentIntentStatus === 'canceled') {
           status = 'failed';
@@ -1369,7 +1369,7 @@ async function handleExternalPaymentStatus(req, res) {
         mode: 'payment',
         paymentIntentId: paymentIntent.id,
         paymentIntentStatus: paymentIntent.status,
-        amountCents: paymentIntent.amount ?? null,
+        amountCents: paymentIntent.amount_received ?? null,
         currency: paymentIntent.currency ?? null,
       };
     } else if (externalPayment.setupIntentId) {
@@ -1400,10 +1400,6 @@ async function handleExternalPaymentStatus(req, res) {
       paymentIntentId: responsePayload.paymentIntentId,
       setupIntentId: responsePayload.setupIntentId,
       status: responsePayload.status,
-      creditsApplied:
-        responsePayload.status === 'succeeded'
-          ? (externalPayment.creditsRequested || responsePayload.amountCents || 0)
-          : 0,
       responsePayload,
     });
 

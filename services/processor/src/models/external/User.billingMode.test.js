@@ -316,6 +316,12 @@ test('legacy direct refund survives a receipt failure and never overlaps agent/p
   const { default: VideoSession } = await import('../../schema/VideoSession.js');
   const { refundLegacyProvisionalCredits } = await import('../LegacyProvisionalRefund.js');
   const session = { _id: '507f191e810c19729de860ef', userId: ids.parent, provisionalCredits: 20 };
+  const read = t.mock.method(VideoSession, 'findById', () => query({ ...session,
+    legacyProvisionalRefund: { sessionId: session._id, userId: ids.parent, amount: 20 } }));
+  await assert.rejects(refundLegacyProvisionalCredits(session._id), /matching session debit/);
+  read.mock.restore();
+  assert.equal(state.parent.generationCredits, 80);
+  t.mock.method(GenerationCreditTransaction, 'aggregate', async () => [{ _id: 'debit', amount: 20 }]);
   let failReceipt = true;
   t.mock.method(VideoSession, 'findById', () => query(session));
   t.mock.method(VideoSession, 'updateOne', async (filter, update) => {

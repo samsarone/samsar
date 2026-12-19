@@ -79,8 +79,8 @@ async function handleEnhanceRequest(req, res) {
     let chargeResult;
 
     try {
-      chargeResult = await chargeCreditsForChat(userId, CHAT_CREDIT_COST);
-      charged = true;
+      chargeResult = await chargeCreditsForChat(userId);
+      charged = Boolean(chargeResult?.transactionId);
     } catch (chargeError) {
       if (chargeError.code === 'INSUFFICIENT_CREDITS') {
         return res.status(402).json({
@@ -101,7 +101,7 @@ async function handleEnhanceRequest(req, res) {
     try {
       const { openaiResponse, enhancedMessage } = await requestChatEnhance(payload);
 
-      res.set('x-credits-charged', CHAT_CREDIT_COST.toString());
+      res.set('x-credits-charged', charged ? CHAT_CREDIT_COST.toString() : '0');
       if (chargeResult?.remainingCredits !== undefined) {
         res.set('x-credits-remaining', chargeResult.remainingCredits.toString());
       }
@@ -117,7 +117,7 @@ async function handleEnhanceRequest(req, res) {
       });
 
       if (charged) {
-        await refundCreditsForChat(userId, CHAT_CREDIT_COST);
+        await refundCreditsForChat(userId, chargeResult.transactionId);
       }
 
       await saveUserAPIChatSession({

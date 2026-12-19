@@ -1,6 +1,6 @@
 ## Repository archived
 
-This repository is read-only and will receive no further updates. For the latest deployment, visit [app.samsar.one](https://app.samsar.one).
+This repository is archived. A one-time security update hardened credit handling and restricted the default Studio and API ports to localhost. Existing installations must update their checkout, rebuild the images and recreate the containers to apply it. For the latest deployment, visit [app.samsar.one](https://app.samsar.one).
 
 <h1 align="center">
   <a href="https://app.samsar.one">
@@ -91,7 +91,7 @@ macOS and Windows require **Docker Desktop 4.84.0 or newer**; native Linux requi
 MinIO and Grafana bind to loopback and use generated credentials in `runtime/secrets/`. The default data services are local MongoDB and MinIO; external storage and public access are optional.
 
 > [!NOTE]
-> Studio and processor ports are published on the host. Use firewall rules or localhost-only port bindings when the instance should be reachable only from your machine. See [external access](pages/operations.md#external-access).
+> Studio and the processor bind to `127.0.0.1` by default. Use SSH forwarding for private remote access or explicitly enable the reverse proxy for public access. See [external access](pages/operations.md#external-access).
 
 <a id="platform"></a>
 

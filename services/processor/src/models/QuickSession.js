@@ -19,14 +19,14 @@ import {
 } from './OpenAI.js';
 import fs from 'fs';
 import { popularLanguages } from '../utils/LangUtils.js';
-import { getCreditsRequiredForQuickVideo } from '../utils/GenerationCreditUtils.js';
+import { getCreditsRequiredForQuickVideo, validateQuickScript } from '../utils/GenerationCreditUtils.js';
 import User from "../schema/User.js";
 import { getResourcesFromSession } from './utils/SessionUtils.js';
-import { maybeTriggerAutoRecharge } from './AutoRecharge.js';
+import { deductGenerationCredits } from './GenerationCredits.js';
 
 import { getModerationForNarrative } from './moderation/CreateModeration.js';
 import { normalizeInferenceModel } from '../consts/InferenceModels.js';
-import { isContainerRuntime } from '../utils/EnvironmentUtils.js';
+import { isContainerRuntime, shouldBypassGenerationCredits } from '../utils/EnvironmentUtils.js';
 
 import { getCanvasDimensionsForAspectRatio } from "../utils/CanvasUtils.js";
 
@@ -102,24 +102,17 @@ export async function setSessionQuickGenerationPending(userId, payload, { awaiti
 
   payload.selectedInferenceModel = selectedInferenceModel;
   
-  const creditsRequiredForOperation = getCreditsRequiredForQuickVideo(payload);
-
-
-  const updateResult = await User.updateOne(
-    { _id: userId, generationCredits: { $gt: creditsRequiredForOperation } },
-    { $inc: { generationCredits: -creditsRequiredForOperation } }
-  );
-
-  // If no documents were updated, it means the user either doesn't exist or doesn't have enough credits
-  if (updateResult.modifiedCount === 0) {
-
-
-    await VideoSession.updateOne({ _id: sessionId }, { expressGenerationPending: false });
-
-    throw new Error('Insufficient credits');
+  // Standalone pays the selected provider directly and has no local wallet charge.
+  if (shouldBypassGenerationCredits()) {
+    validateQuickScript(payload);
+  } else {
+    const credits = getCreditsRequiredForQuickVideo(payload);
+    const charge = await deductGenerationCredits(userId, credits, {
+      source: 'quick_video_generation',
+      metadata: { sessionId: String(sessionData._id || sessionId), category: 'video' },
+    });
+    if (!charge?.transactionId) throw new Error('Quick video billing did not complete.');
   }
-
-  await maybeTriggerAutoRecharge(userId);
 
   await deleteAllFrameGenerations(sessionId);
 

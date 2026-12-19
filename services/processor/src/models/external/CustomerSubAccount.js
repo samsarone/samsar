@@ -1,3 +1,4 @@
+import { creditWrite, debitDelta, requireCredits } from '@samsar/db';
 import { randomUUID } from 'crypto';
 
 import CustomerSubAccount from '../../schema/CustomerSubAccount.js';
@@ -74,7 +75,7 @@ export function normalizeCustomerSubAccountRequestedGenerationCredits(payloadSou
   }
 
   const parsed = Number(normalizedRawCredits);
-  if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+  if (!['string', 'number'].includes(typeof normalizedRawCredits) || !Number.isSafeInteger(parsed) || parsed < 0) {
     const error = new Error('requested generation credits must be a non-negative integer.');
     error.status = 400;
     throw error;
@@ -416,9 +417,9 @@ export async function deductCustomerSubAccountCredits(
 ) {
   await getDBConnectionString();
 
-  const normalizedAmount = Number(amount);
+  const normalizedAmount = requireCredits(amount, true);
   const customerSubAccountId = getCustomerSubAccountObjectId(customerSubAccountOrId);
-  if (!customerSubAccountId || !Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+  if (!customerSubAccountId || normalizedAmount === 0) {
     return {
       enforced: false,
       remainingCredits: null,
@@ -446,7 +447,7 @@ export async function deductCustomerSubAccountCredits(
     },
     {
       $inc: {
-        generationCredits: -normalizedAmount,
+        generationCredits: debitDelta(normalizedAmount),
         totalCreditsUsed: normalizedAmount,
       },
       $set: {
@@ -479,9 +480,9 @@ export async function creditCustomerSubAccountCredits(
 ) {
   await getDBConnectionString();
 
-  const normalizedAmount = Number(amount);
+  const normalizedAmount = requireCredits(amount, true);
   const customerSubAccountId = getCustomerSubAccountObjectId(customerSubAccountOrId);
-  if (!customerSubAccountId || !Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+  if (!customerSubAccountId || normalizedAmount === 0) {
     return {
       enforced: false,
       remainingCredits: null,
@@ -514,7 +515,7 @@ export async function creditCustomerSubAccountCredits(
         lastActivityAt: new Date(),
       },
     },
-    { new: true },
+    { new: true, ...creditWrite(normalizedAmount) },
   );
 
   return {

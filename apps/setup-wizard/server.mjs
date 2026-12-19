@@ -1,3 +1,4 @@
+import { createLocalServiceFetch } from './localServices.mjs';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -118,8 +119,8 @@ const MANAGED_FIREWALL_PORTS_PATH = path.join(REVERSE_PROXY_DIR, 'managed-firewa
 const EXAMPLE_CONFIG_PATH = path.join(ROOT_DIR, 'samsar.config.example.json');
 const CLIENT_URL = process.env.SAMSAR_SETUP_CLIENT_URL || 'http://localhost:3000';
 const PROCESSOR_PUBLIC_URL = process.env.SAMSAR_SETUP_PROCESSOR_PUBLIC_URL || 'http://localhost:3002';
-const PROCESSOR_INTERNAL_URL = process.env.SAMSAR_SETUP_PROCESSOR_INTERNAL_URL || 'http://host.docker.internal:3002';
-const CLIENT_INTERNAL_URL = process.env.SAMSAR_SETUP_CLIENT_INTERNAL_URL || 'http://host.docker.internal:3000';
+const PROCESSOR_INTERNAL_URL = process.env.SAMSAR_SETUP_PROCESSOR_INTERNAL_URL || 'http://127.0.0.1:3002';
+const CLIENT_INTERNAL_URL = process.env.SAMSAR_SETUP_CLIENT_INTERNAL_URL || 'http://127.0.0.1:3000';
 const PROCESSOR_READY_URL = `${PROCESSOR_INTERNAL_URL}/v1/health/ready`;
 const SAMSAR_API_KEY_VALIDATION_URL = 'https://api.samsar.one/v2/external/api_key/validate';
 const MEDIA_TUNNEL_CONTAINER_NAME = process.env.SAMSAR_MEDIA_TUNNEL_CONTAINER || 'samsar-media-tunnel';
@@ -179,7 +180,7 @@ const openrouterProviderValidations = createOpenRouterValidationRegistry();
 const gmiCloudProviderValidations = createGmiCloudValidationRegistry();
 const ALIBABA_PROVIDER_VALIDATION_TTL_MS = 60 * 60 * 1000;
 const ALL_COMPOSE_PROFILES = ['core', 'workers', 'local-mongo', 'minio', 'local-media', 'logger', 'reverse-proxy', 'genblaze'];
-const ALLOWED_FIREWALL_PORTS = [80, 443, 3000, 3002, 8089];
+const ALLOWED_FIREWALL_PORTS = [80, 443, 8089];
 const SETUP_PASSWORD_HASH_VERSION = 'scrypt-v1';
 const SETUP_BOOTSTRAP_TOKEN_FILE = normalizeString(
   process.env.SAMSAR_SETUP_BOOTSTRAP_TOKEN_FILE,
@@ -297,6 +298,7 @@ function runCommandCapture(command, args, options = {}) {
         ? { ...(options.env || {}) }
         : { ...process.env, ...(options.env || {}) },
       shell: false,
+      signal: options.signal,
     });
     let stdout = '';
     let stderr = '';
@@ -308,6 +310,10 @@ function runCommandCapture(command, args, options = {}) {
       stderr += chunk.toString();
     });
     child.on('error', reject);
+    if (options.input !== undefined) {
+      child.stdin.on('error', reject);
+      child.stdin.end(options.input);
+    }
     child.on('close', (code) => {
       if (code === 0) {
         resolve(stdout);
@@ -321,6 +327,10 @@ function runCommandCapture(command, args, options = {}) {
 function getComposeArgs(...args) {
   return ['compose', '--env-file', ROOT_ENV_PATH, '-f', COMPOSE_FILE, ...args];
 }
+
+const fetchLocalService = createLocalServiceFetch({
+  capture: (args, options) => runCommandCapture('docker', getComposeArgs(...args), options),
+});
 
 function runComposeStartup(run, args, options = {}) {
   const commandOptions = {
@@ -2442,7 +2452,7 @@ async function waitForHttp(
       ? setTimeout(() => controller.abort(), requestTimeoutMs)
       : null;
     try {
-      const response = await fetch(url, {
+      const response = await fetchLocalService(url, {
         cache: 'no-store',
         headers,
         ...(controller ? { signal: controller.signal } : {}),
@@ -2468,7 +2478,7 @@ async function checkHttp(url, { timeoutMs = 2500, isReady = isSuccessfulHttpResp
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, {
+    const response = await fetchLocalService(url, {
       cache: 'no-store',
       signal: controller.signal,
     });
@@ -2516,14 +2526,6 @@ async function checkHttpDetailed(url, {
   }
 }
 
-async function getDetectedPublicAccessHost() {
-  const configuredPublicIps = collectPublicIpsFromSetupEnvironment();
-  if (configuredPublicIps.length) {
-    return configuredPublicIps[0];
-  }
-  return fetchPublicIpAddress().catch(() => '');
-}
-
 async function buildExternalAccessChecks(reverseProxy = {}) {
   if (reverseProxy.enabled) {
     const clientUrl = reverseProxy.publicUrls?.clientApp || '';
@@ -2543,37 +2545,21 @@ async function buildExternalAccessChecks(reverseProxy = {}) {
     ].filter(Boolean);
   }
 
-  const publicHost = await getDetectedPublicAccessHost();
-  if (!publicHost) {
-    return [];
-  }
-  return [
-    {
-      label: 'Samsar client',
-      url: `http://${publicHost}:3000`,
-      port: 3000,
-      isReady: isClientReadyHttpResponse,
-    },
-    {
-      label: 'Processor API',
-      url: `http://${publicHost}:3002/v1/health/live`,
-      port: 3002,
-    },
-  ];
+  return [];
 }
 
 async function checkFinalExternalAccess(run, reverseProxy = {}) {
   const ports = getExpectedDeploymentPorts(reverseProxy);
-  const shouldCheckExternalAccess = SETUP_REMOTE_INSTALL || reverseProxy.enabled;
+  const shouldCheckExternalAccess = Boolean(reverseProxy.enabled);
   if (!shouldCheckExternalAccess) {
     run.externalAccess = {
       ok: true,
       skipped: true,
-      remoteInstall: false,
+      remoteInstall: SETUP_REMOTE_INSTALL,
       ports: [],
       checks: [],
       checkedAt: new Date().toISOString(),
-      message: 'External access check skipped for local localhost setup.',
+      message: 'External access check skipped because the reverse proxy is disabled.',
     };
     setStepStatus(run, 'external', 'complete', 'External access check skipped for local setup.', { log: false });
     return run.externalAccess;
@@ -2624,7 +2610,8 @@ async function checkFinalExternalAccess(run, reverseProxy = {}) {
 
 async function requestLocalLoginUrl(admin = {}, setupSecret = '') {
   const url = new URL('/users/docker_setup_admin', PROCESSOR_INTERNAL_URL);
-  const response = await fetch(url, {
+  const response = await fetchLocalService(url, {
+    redirect: 'error',
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -2723,7 +2710,7 @@ function getExpectedDeploymentPorts(reverseProxy = {}) {
   if (reverseProxy.enabled) {
     return reverseProxy.ssl?.enabled ? [443] : [80];
   }
-  return [3000, 3002];
+  return [];
 }
 
 function parseChangedFirewallPorts(output = '') {
@@ -2901,7 +2888,7 @@ function getRequiredExternalFirewallPorts(reverseProxy = {}) {
   if (reverseProxy.enabled) {
     return getReverseProxyRequiredFirewallPorts(reverseProxy);
   }
-  return SETUP_REMOTE_INSTALL ? [3000, 3002] : [];
+  return [];
 }
 
 function buildExternalAccessRemediation(ports = []) {

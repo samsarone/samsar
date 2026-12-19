@@ -1,10 +1,11 @@
+import { shouldBypassGenerationCredits } from '../../utils/EnvironmentUtils.js';
 import OpenAI from "openai";
 import User from "../../schema/User.js";
 import UserAPIChats from "../../schema/UserAPIChats.js";
 import { getDBConnectionString } from "../DBString.js";
 import { getModelForUserInferenceModel } from "../agent/ModelUtils.js";
 import { createCompatibleChatCompletion } from "../ai_utils/OpenAICompat.js";
-import { creditGenerationCredits, deductGenerationCredits } from "../GenerationCredits.js";
+import { refundGenerationDebit, deductGenerationCredits } from "../GenerationCredits.js";
 import { getEnhanceMessagePricing } from "../../consts/pricing/ApiPricing.js";
 import { getLanguageStringFromLanguageCode } from "../../consts/LanguageCodes.js";
 import {
@@ -215,15 +216,9 @@ async function getInferenceModelForUser(userId) {
   }
 }
 
-export async function chargeCreditsForChat(userId, amount = CHAT_CREDIT_COST) {
-  if (!userId) {
-    throw new Error('User ID is required to charge credits');
-  }
-
-  const parsedAmount = Number(amount);
-  const creditsToCharge = Number.isFinite(parsedAmount) && parsedAmount > 0
-    ? parsedAmount
-    : ENHANCE_MESSAGE_PRICING.credits;
+export async function chargeCreditsForChat(userId) {
+  if (shouldBypassGenerationCredits()) return null;
+  const creditsToCharge = ENHANCE_MESSAGE_PRICING.credits;
   const pricing = {
     ...ENHANCE_MESSAGE_PRICING,
     credits: creditsToCharge,
@@ -245,27 +240,9 @@ export async function chargeCreditsForChat(userId, amount = CHAT_CREDIT_COST) {
   return deduction;
 }
 
-export async function refundCreditsForChat(userId, amount = CHAT_CREDIT_COST) {
-  if (!userId) {
-    return { remainingCredits: null };
-  }
-
-  const parsedAmount = Number(amount);
-  const creditsToRefund = Number.isFinite(parsedAmount) && parsedAmount > 0
-    ? parsedAmount
-    : ENHANCE_MESSAGE_PRICING.credits;
-  const pricing = {
-    ...ENHANCE_MESSAGE_PRICING,
-    credits: creditsToRefund,
-    distribution: {
-      ...ENHANCE_MESSAGE_PRICING.distribution,
-      totalCredits: creditsToRefund,
-    },
-  };
-
-  return creditGenerationCredits(userId, creditsToRefund, {
-    source: 'chat_enhance_refund',
-    metadata: { pricing },
+export async function refundCreditsForChat(userId, transactionId) {
+  return refundGenerationDebit(userId, transactionId, {
+    source: 'chat_enhance_refund', metadata: { pricing: ENHANCE_MESSAGE_PRICING },
   });
 }
 

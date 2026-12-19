@@ -66,7 +66,19 @@ function getPriceFromModelPrices(modelPrices, options) {
   return null;
 }
 
+export function validateQuickScript(payload) {
+  // Price the actual script on the server. No caller-provided quantity is a billing input.
+  if (!Array.isArray(payload?.lineItems) || !payload.lineItems.length ||
+      !payload.lineItems.every(line => typeof line === 'string') ||
+      !payload.lineItems.some(line => line.trim())) {
+    throw Object.assign(new Error('A Quick video requires a text script.'), {
+      status: 400, code: 'INVALID_QUICK_SCRIPT',
+    });
+  }
+}
+
 export function getCreditsRequiredForQuickVideo(payload) {
+  validateQuickScript(payload);
   const {
     lineItems,
     speechLanguage,
@@ -80,8 +92,6 @@ export function getCreditsRequiredForQuickVideo(payload) {
     generativeVideoRequired,     // <-- Added this line
     videoGenerationModel,        // <-- Added this line
     speechModel,                 // Add speech model to payload if needed
-    wordsCount,                  // Number of words for speech if needed
-    translationLinesCount,       // Number of lines for translation if needed
     themeModel,
     
     musicProvider,
@@ -165,7 +175,7 @@ export function getCreditsRequiredForQuickVideo(payload) {
 
   // Speech credits
   if (speechRequired) {
-    const words = wordsCount || (lineItems.join(' ').split(/\s+/).length); // Approximate words count
+    const words = lineItems.join(' ').trim().split(/\s+/).length;
     const speechModelKey = speechModel || 'TTS'; // Default to 'TTS' if not specified
 
     // Get tokens per unit and price per unit
@@ -184,7 +194,7 @@ export function getCreditsRequiredForQuickVideo(payload) {
 
   // Translation credits
   if (speechTranslationRequired || subtitlesTranslationRequired) {
-    const lines = translationLinesCount || numLines;
+    const lines = numLines;
 
     const translationPricePerLine = getPriceFromModelPrices(TRANSLATION_MODEL_PRICES, {
       operationType: 'line',
@@ -216,5 +226,10 @@ export function getCreditsRequiredForQuickVideo(payload) {
     requiredCredits += themePricePerQuery;
   }
 
+  if (!Number.isFinite(requiredCredits) || requiredCredits <= 0 || requiredCredits > Number.MAX_SAFE_INTEGER) {
+    throw Object.assign(new Error('The Quick video quote is invalid.'), {
+      status: 400, code: 'INVALID_QUICK_QUOTE',
+    });
+  }
   return requiredCredits;
 }

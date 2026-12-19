@@ -957,7 +957,7 @@ async function handleInternalUtilityCharge(req, res) {
         pricingMultiplier: quote.pricingMultiplier,
         creditsCalculated: quote.credits,
         units: quote.units,
-        ...metadata,
+        clientMetadata: metadata,
       },
     });
 

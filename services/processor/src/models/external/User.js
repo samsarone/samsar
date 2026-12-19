@@ -1,3 +1,8 @@
+import CustomerSubAccount from '../../schema/CustomerSubAccount.js';
+import GenerationCreditTransaction from '../../schema/GenerationCreditTransaction.js';
+import { paidExternalCredits } from '../../billing/PaidCredits.js';
+import { mutateWalletOnce, recordCreditOperationOnce } from '../../billing/WalletMutation.js';
+import { debitDelta, requireCredits, mirrorWrite, creditWrite } from '@samsar/db';
 import { createExternalRequestRefund } from './ExternalRequestRefund.js';
 import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
@@ -13,6 +18,7 @@ import { getTokenSecret } from '../../utils/RuntimeSecrets.js';
 import { getDBConnectionString } from '../DBString.js';
 import {
   creditGenerationCredits,
+  refundGenerationDebit,
   deductGenerationCredits,
 } from '../GenerationCredits.js';
 import { getAPIKeyAuthContextFromAPIKey, verifyUserToken } from '../User.js';
@@ -384,6 +390,7 @@ export async function ensureInternalMappedExternalUser({
     {
       new: true,
       upsert: true,
+      ...mirrorWrite(Number(user.generationCredits) || 0),
     },
   );
 }
@@ -416,7 +423,7 @@ async function syncInternalExternalUserBalance(
     update.$inc = Object.fromEntries(incEntries);
   }
 
-  return ExternalUser.findByIdAndUpdate(externalUser._id, update, { new: true });
+  return ExternalUser.findByIdAndUpdate(externalUser._id, update, { new: true, ...mirrorWrite(nextGenerationCredits) });
 }
 
 function buildExternalCreditAuditMetadata(externalUser, metadata = {}) {
@@ -1379,12 +1386,7 @@ export async function createExternalRequestRecord({
 }
 
 function normalizeCreditAmount(value) {
-  const numericValue = Number(value);
-  if (!Number.isFinite(numericValue) || numericValue <= 0) {
-    return 0;
-  }
-
-  return Math.floor(numericValue);
+  return requireCredits(value ?? 0, true);
 }
 
 const settleExternalRefund = createExternalRequestRefund(isInternalBillingExternalUser);
@@ -1473,7 +1475,7 @@ async function applyExternalChargeTargetByRequest({
     } else {
       const debitUpdate = {
         $inc: {
-          generationCredits: -creditsDelta,
+          generationCredits: debitDelta(creditsDelta),
           totalCreditsUsed: creditsDelta,
         },
         $set: {
@@ -1665,8 +1667,8 @@ export async function markExternalRequestAccepted({
       : {};
 
   const hasExplicitCreditsCharged = creditsCharged !== null && creditsCharged !== undefined;
-  const normalizedCreditsCharged = hasExplicitCreditsCharged && Number.isFinite(Number(creditsCharged))
-    ? Math.max(0, Number(creditsCharged))
+  const normalizedCreditsCharged = hasExplicitCreditsCharged
+    ? requireCredits(creditsCharged, true)
     : normalizeCreditAmount(record.creditsCharged);
   const chargeUpdate = await applyExternalChargeTargetByRequest({
     requestRecord: record,
@@ -2309,7 +2311,7 @@ export async function grantExternalUserCredits({
     throw error;
   }
 
-  const normalizedCredits = Number(credits);
+  const normalizedCredits = credits;
   if (!Number.isSafeInteger(normalizedCredits) || normalizedCredits <= 0) {
     const error = new Error('credits must be a positive safe integer.');
     error.status = 400;
@@ -2351,7 +2353,7 @@ export async function grantExternalUserCredits({
           lastActivityAt: new Date(),
         },
       },
-      { new: true },
+      { new: true, ...creditWrite(grantedCredits) },
     );
 
   await recordExternalUserCreditTransaction({
@@ -2374,89 +2376,41 @@ export async function grantExternalUserCredits({
   };
 }
 
-export async function creditExternalUserCredits({
-  externalUser,
-  credits,
-  countAsRefund = true,
-  source = 'external_credit',
-  metadata = {},
-} = {}) {
+export async function creditExternalUserCredits({ externalUser, transactionId, source, metadata } = {}) {
+  if (!externalUser?._id || !transactionId) throw new Error('An external debit receipt is required.');
   await getDBConnectionString();
-
-  if (!externalUser?._id) {
-    const error = new Error('External user is required to credit credits.');
-    error.status = 400;
-    throw error;
+  const userId = String(externalUser.internalUserId);
+  const debit = await ExternalUserGenerationCreditTransaction.findOne({ _id: transactionId,
+    internalUserId: userId, externalUserId: externalUser._id, direction: 'debit' }).lean();
+  if (!debit) throw new Error('No matching external debit.');
+  const amount = requireCredits(debit.amount);
+  const operationId = `external-debit-refund:${debit._id}`;
+  const parentDebit = debit.metadata?.parentDebitId;
+  if (Boolean(parentDebit) !== isInternalBillingExternalUser(externalUser)) {
+    throw new Error('The original billing account has changed.');
   }
-
-  const normalizedCredits = Math.max(0, Math.ceil(Number(credits) || 0));
-  if (normalizedCredits <= 0) {
-    return {
-      creditsRefunded: 0,
-      remainingCredits: Number(externalUser?.generationCredits) || 0,
-      externalUser: formatExternalUser(externalUser),
-    };
+  const increments = { totalCreditsRefunded: amount };
+  const set = { lastActivityAt: new Date() };
+  if (parentDebit) {
+    const parent = await refundGenerationDebit(userId, parentDebit, { amount, source, metadata });
+    set.generationCredits = parent.remainingCredits;
+    if (debit.metadata.allocationDebited && debit.customerSubAccountId) {
+      const allocation = await CustomerSubAccount.findOne({ _id: debit.customerSubAccountId, internalUserId: userId }).lean();
+      if (!allocation) throw new Error('Missing original credit allocation.');
+      if (allocation.generationCredits != null) {
+        const sub = await mutateWalletOnce({ Model: CustomerSubAccount, id: allocation._id, increments,
+          operationId: operationId + ':allocation', delta: amount });
+        set.generationCredits = sub.generationCredits;
+      }
+    }
   }
-
-  const billingMetadata = {
-    ...normalizeMetadata(metadata),
-    countAsRefund,
-    externalIdentityKey: externalUser.externalIdentityKey,
-    externalProvider: externalUser.provider,
-    externalUserId: externalUser._id?.toString?.() || externalUser.id || null,
-    externalUserExternalId: externalUser.externalUserId,
-  };
-
-  const internalCreditResult = isInternalBillingExternalUser(externalUser)
-    ? await creditInternalAndCustomerSubAccountCredits({
-        externalUser,
-        credits: normalizedCredits,
-        source,
-        metadata: billingMetadata,
-      })
-    : null;
-
-  const updatedExternalUser = isInternalBillingExternalUser(externalUser)
-    ? await syncInternalExternalUserBalance(
-      externalUser,
-      internalCreditResult?.remainingCredits,
-      {
-        increment: countAsRefund ? { totalCreditsRefunded: normalizedCredits } : {},
-      },
-    )
-    : await ExternalUser.findByIdAndUpdate(
-      externalUser._id,
-      {
-        $inc: {
-          generationCredits: normalizedCredits,
-          ...(countAsRefund ? { totalCreditsRefunded: normalizedCredits } : {}),
-        },
-        $set: {
-          lastActivityAt: new Date(),
-        },
-      },
-      { new: true },
-    );
-
-  await recordExternalUserCreditTransaction({
-    externalUser: updatedExternalUser || externalUser,
-    amount: normalizedCredits,
-    direction: 'credit',
-    source,
-    metadata: {
-      ...normalizeMetadata(metadata),
-      countAsRefund,
-    },
-    balanceAfter: Number(updatedExternalUser?.generationCredits) || 0,
+  const account = await mutateWalletOnce({ Model: ExternalUser, id: externalUser._id,
+    operationId, delta: parentDebit ? 0 : amount, increments, set });
+  await recordCreditOperationOnce(ExternalUserGenerationCreditTransaction, operationId, {
+    internalUserId: userId, externalUserId: externalUser._id, direction: 'credit', amount, source,
+    metadata: { ...metadata, debitTransactionId: String(debit._id) }, balanceAfter: account.generationCredits,
   });
-
-  return {
-    creditsRefunded: normalizedCredits,
-    remainingCredits:
-      internalCreditResult?.remainingCredits ??
-      (Number(updatedExternalUser?.generationCredits) || 0),
-    externalUser: formatExternalUser(updatedExternalUser),
-  };
+  return { remainingCredits: account.generationCredits, creditsRefunded: amount };
 }
 
 export async function deductExternalUserCredits({
@@ -2474,7 +2428,7 @@ export async function deductExternalUserCredits({
     throw error;
   }
 
-  const normalizedCredits = Math.max(0, Math.ceil(Number(credits) || 0));
+  const normalizedCredits = Math.ceil(requireCredits(credits, true));
   const now = new Date();
   const query = {
     _id: externalUser._id,
@@ -2524,7 +2478,7 @@ export async function deductExternalUserCredits({
               $inc: {
                 ...(normalizedCredits > 0
                   ? {
-                      generationCredits: -normalizedCredits,
+                      generationCredits: debitDelta(normalizedCredits),
                       totalCreditsUsed: normalizedCredits,
                     }
                   : {}),
@@ -2547,7 +2501,7 @@ export async function deductExternalUserCredits({
     throw error;
   }
 
-  await recordExternalUserCreditTransaction({
+  const transaction = await recordExternalUserCreditTransaction({
     externalUser: updatedExternalUser,
     amount: normalizedCredits,
     direction: 'debit',
@@ -2555,11 +2509,14 @@ export async function deductExternalUserCredits({
     metadata: {
       ...normalizeMetadata(metadata),
       countAsRequest,
+      parentDebitId: internalDeductionResult?.internalDebit?.transactionId?.toString() ?? null,
+      allocationDebited: Boolean(internalDeductionResult?.subAccountDebit?.enforced),
     },
     balanceAfter: Number(updatedExternalUser?.generationCredits) || 0,
   });
 
   return {
+    transactionId: transaction?._id,
     creditsCharged: normalizedCredits,
     remainingCredits:
       internalDeductionResult?.remainingCredits ??
@@ -2653,7 +2610,6 @@ export async function markExternalPaymentResolved({
   paymentIntentId = null,
   setupIntentId = null,
   status,
-  creditsApplied = 0,
   responsePayload = {},
 }) {
   await getDBConnectionString();
@@ -2685,70 +2641,47 @@ export async function markExternalPaymentResolved({
     return null;
   }
 
-  const normalizedCreditsApplied = Number.isFinite(Number(creditsApplied))
-    ? Math.max(0, Number(creditsApplied))
-    : 0;
-  const previousCreditsApplied = Number(existing.creditsApplied) || 0;
-  const creditDelta =
-    status === 'succeeded'
-      ? Math.max(0, normalizedCreditsApplied - previousCreditsApplied)
-      : 0;
-
-  const updated = await ExternalUserPayment.findByIdAndUpdate(
-    existing._id,
-    {
-      $set: {
-        status: normalizeString(status) || existing.status,
-        checkoutSessionId: normalizeString(checkoutSessionId) || existing.checkoutSessionId,
-        paymentIntentId: normalizeString(paymentIntentId) || existing.paymentIntentId,
-        setupIntentId: normalizeString(setupIntentId) || existing.setupIntentId,
-        creditsApplied:
-          status === 'succeeded'
-            ? Math.max(previousCreditsApplied, normalizedCreditsApplied)
-            : previousCreditsApplied,
-        responsePayload: sanitizedResponsePayload && typeof sanitizedResponsePayload === 'object'
-          ? sanitizedResponsePayload
-          : existing.responsePayload,
-      },
-    },
-    { new: true },
-  );
-
-  if (creditDelta > 0) {
-    const scopedExternalUser = await ExternalUser.findById(existing.externalUserId);
-
-    if (isInternalBillingExternalUser(scopedExternalUser) && scopedExternalUser?.internalUserId) {
-      const internalUser = await User.findById(scopedExternalUser.internalUserId)
-        .select('generationCredits')
-        .lean();
-      await syncInternalExternalUserBalance(
-        scopedExternalUser,
-        internalUser?.generationCredits,
-        {
-          increment: {
-            totalCreditsPurchased: creditDelta,
-          },
-          set: {
-            lastPurchaseAt: new Date(),
-          },
-        },
-      );
-    } else {
-      await ExternalUser.updateOne(
-        { _id: existing.externalUserId },
-        {
-          $inc: {
-            totalCreditsPurchased: creditDelta,
-            generationCredits: creditDelta,
-          },
-          $set: {
-            lastPurchaseAt: new Date(),
-            lastActivityAt: new Date(),
-          },
-        },
-      );
+  if (!internalUserId || String(existing.internalUserId) !== String(internalUserId)) return null;
+  const amount = status === 'succeeded' ? paidExternalCredits(existing, responsePayload) : 0;
+  if (amount && !existing.creditsApplied) {
+    const external = await ExternalUser.findById(existing.externalUserId);
+    if (!external || String(external.internalUserId) !== String(internalUserId)) {
+      throw new Error('Payment account ownership mismatch.');
     }
+    const operationId = `external-payment:${existing.checkoutSessionId || existing.paymentIntentId}`;
+    const metadata = { externalPaymentId: existing.externalPaymentId, paymentIntentId, checkoutSessionId };
+    const entry = { direction: 'credit', amount, source: 'external_topup', metadata };
+    const now = new Date();
+    const internal = isInternalBillingExternalUser(external);
+    const account = await mutateWalletOnce({
+      Model: internal ? User : ExternalUser, id: internal ? internalUserId : external._id, operationId, delta: amount,
+      ...(!internal && { increments: { totalCreditsPurchased: amount }, set: { lastPurchaseAt: now, lastActivityAt: now } }),
+    });
+    if (internal) {
+      await recordCreditOperationOnce(GenerationCreditTransaction, operationId, {
+        ...entry, userId: internalUserId, balanceAfter: account.generationCredits,
+      });
+      await mutateWalletOnce({ Model: ExternalUser, id: external._id,
+        operationId: operationId + ':mirror', delta: 0, increments: { totalCreditsPurchased: amount },
+        set: { generationCredits: account.generationCredits, lastPurchaseAt: now, lastActivityAt: now } });
+    }
+    await recordCreditOperationOnce(ExternalUserGenerationCreditTransaction, operationId, {
+      ...entry, internalUserId, externalUserId: external._id, externalIdentityKey: external.externalIdentityKey,
+      balanceAfter: account.generationCredits,
+    });
   }
+  const updated = await ExternalUserPayment.findOneAndUpdate(
+    { _id: existing._id, creditsApplied: { $in: [0, null] } },
+    { $set: {
+      status: normalizeString(status) || existing.status,
+      checkoutSessionId: existing.checkoutSessionId || normalizeString(checkoutSessionId),
+      paymentIntentId: existing.paymentIntentId || normalizeString(paymentIntentId),
+      setupIntentId: existing.setupIntentId || normalizeString(setupIntentId),
+      creditsApplied: amount,
+      responsePayload: sanitizedResponsePayload || existing.responsePayload,
+    } },
+    { new: true },
+  ) || await ExternalUserPayment.findById(existing._id);
 
   return updated;
 }
