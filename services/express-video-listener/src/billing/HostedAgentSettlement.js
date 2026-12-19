@@ -1,8 +1,38 @@
+import { requireCredits, debitDelta, creditWrite } from '@samsar/db';
 import { createHash } from 'node:crypto';
 import { calculateHostedAgentUsage, hasHostedAgentProviderOverrides, HOSTED_AGENT_BILLING_VERSION } from './HostedAgentUsage.js';
 
 const failure = (message, code = 'AGENT_BILLING_PENDING') => Object.assign(new Error(message), { code, status: 409 });
 const terminal = state => ['FAILED', 'CANCELLED', 'COMPLETED'].includes(state);
+
+function validateFunding(billing, operation) {
+  const limit = requireCredits(billing.quote.credits);
+  const funded = requireCredits(billing.netFunded, true);
+  const target = requireCredits(operation.target, true);
+  const debited = requireCredits(billing.totalDebited, true);
+  const refunded = requireCredits(billing.totalRefunded, true);
+  if (funded !== debited - refunded || target > limit || funded > limit ||
+      operation.delta !== target - funded ||
+      (operation.outcome === 'ACTIVE' ? target !== limit : target !== operation.usage?.totalCharged)) {
+    throw failure('Agent settlement does not match its funding history.');
+  }
+}
+
+function verifyRefundBacking(account, session, operation) {
+  // Only earlier wallet movements for this session can fund a refund. Skip
+  // replayed or later revisions when two recovery workers overlap.
+  const prefix = `hosted-agent:${session._id}:`;
+  let funded = 0;
+  for (const marker of Object.values(account?.hostedAgentCreditMutations || {})) {
+    if (marker.operationId?.startsWith(prefix) &&
+        Number(marker.operationId.slice(prefix.length)) < operation.revision) {
+      funded += marker.delta;
+    }
+  }
+  if (funded !== session.hostedAgentBilling.netFunded || funded < -operation.delta) {
+    throw failure('Agent refund lacks matching wallet funding.');
+  }
+}
 
 function validFailedImageRecovery(session, recovery, controlRevision) {
   return session?.hostedAgentBilling?.state === 'FAILED' && recovery?.version === 1 &&
@@ -49,13 +79,15 @@ export function createHostedAgentSettlement({ VideoSession, resolveAccount, Ledg
     const billing = session.hostedAgentBilling;
     const operation = billing.pendingOperation;
     if (!operation) return;
-    if (operation.id !== `hosted-agent:${session._id}:${billing.revision}`) {
+    validateFunding(billing, operation);
+    if (operation.revision !== billing.revision || operation.id !== `hosted-agent:${session._id}:${billing.revision}`) {
       throw failure('Agent operation belongs to another session.', 'AGENT_BILLING_OWNER_MISMATCH');
     }
     const { Model, id, accountType = 'user' } = await resolveAccount(session);
     const markerKey = createHash('sha256').update(operation.id).digest('hex');
     const markerPath = `hostedAgentCreditMutations.${markerKey}`;
     let account = await Model.findById(id).select(`generationCredits +hostedAgentCreditMutations`).lean();
+    if (operation.delta < 0) verifyRefundBacking(account, session, operation);
     let marker = account?.hostedAgentCreditMutations?.[markerKey];
     if (cancelFunding && operation.delta > 0 && !marker) {
       await Model.updateOne({ _id: id, [markerPath]: { $exists: false } }, { $set: {
@@ -76,9 +108,9 @@ export function createHostedAgentSettlement({ VideoSession, resolveAccount, Ledg
       }
       if (!marker) account = await Model.findOneAndUpdate({ _id: id, [markerPath]: { $exists: false },
         ...(operation.delta > 0 ? { generationCredits: { $gte: operation.delta } } : {}) }, {
-        $inc: { generationCredits: -operation.delta },
+        $inc: { generationCredits: operation.delta > 0 ? debitDelta(operation.delta) : requireCredits(-operation.delta) },
         $set: { [markerPath]: { operationId: operation.id, delta: operation.delta, createdAt: operation.createdAt } },
-      }, { new: true }).select('generationCredits +hostedAgentCreditMutations').lean();
+      }, { new: true, ...(operation.delta < 0 ? creditWrite(-operation.delta) : {}) }).select('generationCredits +hostedAgentCreditMutations').lean();
       if (!account) {
         account = await Model.findById(id).select(`generationCredits +hostedAgentCreditMutations`).lean();
         marker = account?.hostedAgentCreditMutations?.[markerKey];
@@ -173,6 +205,7 @@ export function createHostedAgentSettlement({ VideoSession, resolveAccount, Ledg
       const revision = billing.revision + 1;
       const operation = { id: `hosted-agent:${sessionId}:${revision}`, revision, target, delta: target - billing.netFunded,
         outcome, usage, createdAt: new Date() };
+      validateFunding(billing, operation);
       const claimed = await VideoSession.findOneAndUpdate({ _id: sessionId,
         'hostedAgentBilling.controlRevision': billing.controlRevision,
         ...(outcome === 'COMPLETED' ? { expressGenerationPaused: { $ne: true },
@@ -204,6 +237,10 @@ export function createHostedAgentSettlement({ VideoSession, resolveAccount, Ledg
       // Existing charges cannot be safely inferred from a potentially incomplete
       // historical receipt. Do not silently charge or migrate old requests.
       return { ok: true, legacy: true };
+    }
+    const rate = Object.values(quote.rates).reduce((sum, fee) => sum + requireCredits(fee, true), 0);
+    if (requireCredits(quote.credits) !== Math.ceil(requireCredits(quote.durationSeconds) * rate)) {
+      throw failure('Agent quote does not match its stage prices.');
     }
     await VideoSession.updateOne({ _id: sessionId, hostedAgentBilling: { $exists: false } }, { $set: {
       hostedAgentBilling: { version: 2, sessionId: String(sessionId), userId: String(existing.userId), quote, state: 'UNFUNDED', revision: 0, netFunded: 0,

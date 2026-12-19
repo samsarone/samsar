@@ -10,13 +10,12 @@ import {
   isAnonymousCreditPurchaseSession,
   resolveAnonymousCreditPurchaseUserFromSession,
 } from '../models/Payment.js';
-import { creditGenerationCredits } from '../models/GenerationCredits.js';
+import { applyCreditsOnce } from '../billing/PaidCredits.js';
 import { handleAutoRechargeInvoicePayment, checkAndTriggerAutoRecharge } from '../models/AutoRecharge.js';
 import NotificationMailer from '../schema/NotificationMailer.js';
 import { storeStripeReceiptPdf } from '../models/Receipt.js';
 
 import { getDBConnectionString } from '../models/DBString.js';
-import GenerationCreditTransaction from '../schema/GenerationCreditTransaction.js';
 import {
   findExternalPaymentForInternalUser,
   markExternalPaymentResolved,
@@ -65,43 +64,15 @@ router.post('/stripe_payment_webhook', express.raw({ type: 'application/json' })
 
       if (mode === 'subscription') {
         try {
-          let currentUser = await User.findOne({ stripePaymentId });
-
-          const userPendingPlanType = currentUser.pendingPlanType;
-
-
-
-
-
-
-          if (!currentUser) {
-            return res.status(404).send("User not found");
-          }
-
-          let amountPaid = parseInt(session.amount_total); // This is in cents
-
-          let amountSubtotal = parseInt(session.amount_subtotal); // This is in cents
-
-          if (amountSubtotal > amountPaid) {
-            amountPaid = amountSubtotal;
-          }
-
-          let premiumUserType = 'creator';
-          let creditsToAdd = 0;
-
-          let updateData = {
-
-          };
-
-
-          updateData = {
-            ...updateData,
+          const currentUser = await User.findOne({ stripePaymentId });
+          if (!currentUser) return res.status(404).send('User not found');
+          // Free trials may activate a plan, but only a paid invoice grants credits.
+          if (!['paid', 'no_payment_required'].includes(session.payment_status)) return res.status(200).send('Success');
+          const updateData = {
             premiumUserCreditsLastUpdated: new Date(),
-            premiumUserType: premiumUserType,
+            premiumUserType: 'creator',
             pendingPlanType: null,
           };
-
-
 
           if (!currentUser.isPremiumUser) {
             updateData.isPremiumUser = true;
@@ -113,25 +84,6 @@ router.post('/stripe_payment_webhook', express.raw({ type: 'application/json' })
           }
 
           await User.updateOne({ _id: currentUser._id }, { $set: updateData });
-
-          if (creditsToAdd > 0) {
-            const existingCredit = await hasCreditTransaction({
-              userId: currentUser._id,
-              source: 'subscription_signup',
-              metadataKey: 'checkoutSessionId',
-              metadataValue: session.id,
-            });
-            if (!existingCredit) {
-              await creditGenerationCredits(currentUser._id, creditsToAdd, {
-                source: 'subscription_signup',
-                metadata: {
-                  checkoutSessionId: session.id,
-                  paymentType: 'subscription',
-                  amountPaidCents: amountPaid,
-                },
-              });
-            }
-          }
 
           // Handle successful checkout session
           await handleCheckoutSessionCompleted(session);
@@ -324,7 +276,6 @@ router.post('/stripe_payment_webhook', express.raw({ type: 'application/json' })
             checkoutSessionId: session.id,
             paymentIntentId,
             status: session.payment_status === 'paid' ? 'succeeded' : 'pending',
-            creditsApplied: creditsForRecord,
             responsePayload: {
               status: session.payment_status === 'paid' ? 'succeeded' : 'pending',
               mode: 'payment',
@@ -508,7 +459,9 @@ router.post('/stripe_payment_webhook', express.raw({ type: 'application/json' })
         const periodEnd = invoice.period_end ? new Date(invoice.period_end * 1000) : null;
 
         let creditsToAdd = 0;
-        if (user.premiumUserType === 'creator') {
+        if (user.premiumUserType === 'creator' && invoice.status === 'paid' &&
+            invoice.currency === 'usd' && Number.isSafeInteger(invoice.amount_paid) &&
+            invoice.amount_paid > 0 && billingReason?.startsWith('subscription')) {
           creditsToAdd = 5000;
         }
 
@@ -732,51 +685,6 @@ async function findExistingPaymentRecord({ stripeInvoiceId, paymentIntentId }) {
   return UserPayment.findOne({ $or: lookup })
     .select('creditsApplied paymentStatus')
     .lean();
-}
-
-async function hasCreditTransaction({ userId, source, metadataKey, metadataValue }) {
-  if (!userId || !source || !metadataKey || metadataValue === undefined || metadataValue === null) {
-    return null;
-  }
-
-  return GenerationCreditTransaction.findOne({
-    userId,
-    source,
-    [`metadata.${metadataKey}`]: metadataValue,
-  })
-    .select('_id')
-    .lean();
-}
-
-async function applyCreditsOnce({ userId, paymentRecordId, creditsToApply, source, metadata }) {
-  const credits = Number(creditsToApply);
-  if (!userId || !paymentRecordId || !Number.isFinite(credits) || credits <= 0) {
-    return { applied: false };
-  }
-
-  const claimResult = await UserPayment.updateOne(
-    { _id: paymentRecordId, creditsApplied: { $lte: 0 } },
-    { $set: { creditsApplied: credits } }
-  );
-
-  if (!claimResult || claimResult.modifiedCount === 0) {
-    return { applied: false };
-  }
-
-  try {
-    await creditGenerationCredits(userId, credits, { source, metadata });
-    return { applied: true, creditsApplied: credits };
-  } catch (err) {
-    try {
-      await UserPayment.updateOne(
-        { _id: paymentRecordId, creditsApplied: credits },
-        { $set: { creditsApplied: 0 } }
-      );
-    } catch (rollbackErr) {
-      console.error('Failed to roll back creditsApplied after credit error:', rollbackErr.message);
-    }
-    throw err;
-  }
 }
 
 // Ensure you have a proper function to handle the checkout session

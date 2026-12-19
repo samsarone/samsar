@@ -1,3 +1,4 @@
+import { guardWallet } from '../credits.js';
 import type { Connection } from 'mongoose';
 import type { SchemaContext } from '../context.js';
 
@@ -201,5 +202,6 @@ export function createSchema(connection: Connection, context: SchemaContext) {
     schema.index({ authenticationKey: 1 }, { unique: true, sparse: true });
     schema.index({ 'oauthRefreshTokens.tokenHash': 1 }, { sparse: true });
   }
+  guardWallet(schema, 'User');
   return schema;
 }

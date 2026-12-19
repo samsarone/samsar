@@ -79,3 +79,22 @@ jobs:
 
       - name: Run launcher contract tests
         run: node --test --test-name-pattern="Windows launchers" scripts/setup-launchers.test.mjs
+
+  cleanup-container:
+    name: Private Compose setup and cleanup scheduler
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run cleanup tests with a real scheduler and disposable media
+        working-directory: services/docker-cleanup
+        run: |
+          docker build -t samsar-cleanup-test .
+          docker run --rm -e CLEANUP_TEST_REAL_CRON=true \
+            --mount type=bind,src="$(pwd)/test",dst=/app/test,readonly \
+            samsar-cleanup-test node --test
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check wizard readiness and bootstrap on a private Compose network
+        run: node scripts/test-local-wizard-compose.mjs

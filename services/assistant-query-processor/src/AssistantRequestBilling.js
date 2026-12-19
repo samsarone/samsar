@@ -1,3 +1,4 @@
+import { debitDelta, requireCredits } from '@samsar/db';
 import { createHash, randomUUID } from 'node:crypto';
 import { assertAssistantTariffAvailable, calculateAssistantRequestBilling } from './AssistantBilling.js';
 
@@ -116,7 +117,7 @@ export async function runAssistantRequest({ id, fingerprint, userId, scope, stor
       model, waived, pricingTimestampMs: receipt.pricingTimestampMs,
     });
     await save({ billing });
-    const debit = billing.credits > 0
+    const debit = requireCredits(billing.credits, true) > 0
       ? await charge(billing.credits, { idempotencyKey: `assistant:${id}`, billing, response, requestContext: receipt.context || context })
       : { remainingCredits: null, creditsCharged: 0 };
     const result = finalize
@@ -150,8 +151,11 @@ export async function debitAssistantOwnerOnce({ Owner, ownerId, credits, idempot
   }
   const hash = createHash('sha256').update(idempotencyKey).digest('hex');
   const path = `generationCreditDebitReservations.${hash}`;
+  if (Object.keys(increment).some(key => !['totalCreditsUsed', 'totalRequests'].includes(key))) {
+    throw new Error('Unexpected assistant billing counter.');
+  }
   const update = { $set: { [path]: { amount: credits, idempotencyKey, status: 'DEBITED' } },
-    $inc: { ...(debitBalance ? { generationCredits: -credits } : {}), ...increment } };
+    $inc: { ...(debitBalance ? { generationCredits: debitDelta(credits) } : {}), ...increment } };
   if (!Object.keys(update.$inc).length) delete update.$inc;
   let owner = await Owner.findOneAndUpdate({ _id: ownerId, [path]: { $exists: false } }, update,
     { new: true, projection: { generationCredits: 1, [path]: 1 } });

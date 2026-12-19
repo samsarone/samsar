@@ -6,6 +6,7 @@ import { generateAuthToken } from '../models/Auth.js';
 import VideoSession from '../schema/VideoSession.js';
 import VideoGeneration from '../schema/VideoGeneration.js';
 import User from '../schema/User.js';
+import GenerationCreditTransaction from '../schema/GenerationCreditTransaction.js';
 import FrameGeneration from '../schema/FrameGeneration.js';
 import AudioGeneration from '../schema/AudioGeneration.js';
 import { setSessionQuickGenerationPending, markQuickPreparationFailed } from '../models/QuickSession.js';
@@ -76,15 +77,46 @@ test('latest render exposes only session ID and the current render state', async
   }
 });
 
+test('standalone Quick validates work without touching a wallet or charging a hosted service', async (t) => {
+  authenticate(t);
+  const old = process.env.SAMSAR_DEPLOYMENT_EDITION;
+  process.env.SAMSAR_DEPLOYMENT_EDITION = 'standalone';
+  t.after(() => old === undefined ? delete process.env.SAMSAR_DEPLOYMENT_EDITION : (process.env.SAMSAR_DEPLOYMENT_EDITION = old));
+  t.mock.method(VideoSession, 'findOne', async () => ({ userId: owner }));
+  t.mock.method(User, 'findById', async () => ({ generationCredits: 0 }));
+  for (const method of ['updateOne', 'findOneAndUpdate']) {
+    t.mock.method(User, method, () => assert.fail('standalone changed a wallet'));
+  }
+  t.mock.method(GenerationCreditTransaction.prototype, 'save', () => assert.fail('unexpected receipt'));
+  for (const model of [VideoGeneration, FrameGeneration, AudioGeneration]) t.mock.method(model, 'deleteMany', async () => ({}));
+  const writes = t.mock.method(VideoSession, 'updateOne', async () => ({ matchedCount: 1 }));
+  await assert.rejects(setSessionQuickGenerationPending(owner, { sessionId: id, lineItems: [] }),
+    { code: 'INVALID_QUICK_SCRIPT' });
+  assert.equal(writes.mock.callCount(), 0);
+  await setSessionQuickGenerationPending(owner, { sessionId: id, lineItems: ['a landscape'], wordsCount: 100 },
+    { awaitingPreparation: true });
+  assert.equal(writes.mock.callCount(), 1);
+});
+
 test('accepted Quick renders enter preparation before their worker jobs, and failures apply to that submission only', async (t) => {
   authenticate(t);
   t.mock.method(VideoSession, 'findOne', async () => ({ userId: owner, expressGenerationPending: true }));
   t.mock.method(User, 'findById', async () => ({ autoRechargeEnabled: false }));
-  t.mock.method(User, 'updateOne', async () => ({ modifiedCount: 1 }));
+  const debit = t.mock.method(User, 'findOneAndUpdate', async () => ({ generationCredits: 900 }));
+  const ledger = t.mock.method(GenerationCreditTransaction.prototype, 'save', async function() { return this; });
   for (const model of [VideoGeneration, FrameGeneration, AudioGeneration]) t.mock.method(model, 'deleteMany', async () => ({}));
   const writes = t.mock.method(VideoSession, 'updateOne', async () => ({ matchedCount: 1 }));
   const payload = { sessionId: id, imageModel: 'GPTIMAGE2.5', aspectRatio: '1:1', lineItems: ['a landscape'] };
   const requestedAt = await setSessionQuickGenerationPending(owner, payload, { awaitingPreparation: true });
+  const [filterDebit, change] = debit.mock.calls[0].arguments;
+  const receipt = ledger.mock.calls[0].this;
+  assert.ok(receipt.amount > 0);
+  assert.equal(receipt.direction, 'debit');
+  assert.equal(receipt.source, 'quick_video_generation');
+  assert.equal(receipt.balanceAfter, 900);
+  assert.equal(receipt.metadata.sessionId, id);
+  assert.equal(filterDebit.generationCredits.$gte, receipt.amount);
+  assert.equal(change.$inc.generationCredits, -receipt.amount);
   const [, accepted] = writes.mock.calls[0].arguments;
   assert.ok(requestedAt instanceof Date);
   assert.equal(accepted.renderRequestedAt, requestedAt);

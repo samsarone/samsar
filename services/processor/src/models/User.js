@@ -1,3 +1,6 @@
+import { requireHostedFunding } from '../billing/HostedFunding.js';
+import { mutateWalletOnce, recordCreditOperationOnce } from '../billing/WalletMutation.js';
+import { initializeLocalAdminCredits, requireCredits } from '@samsar/db';
 import { getReasoningModelBase } from '../inference/ReasoningModels.js';
 import { resolveCreateDefaults } from '../consts/CreateDefaults.js';
 
@@ -915,62 +918,51 @@ export async function verifyEmail(payload) {
 
 
 export async function requestApplyCreditsCoupon(userId, payload) {
-  const { couponCode } = payload;
+  requireHostedFunding();
+  const couponCode = payload?.couponCode;
+  if (typeof couponCode !== 'string' || !couponCode.trim()) throw new Error('Invalid coupon code');
   await getDBConnectionString();
-  const user = await User.findOne({ _id: userId });
-
-  const couponData = await CouponCode.findOne({ couponCode });
-  if (!couponData) {
-    throw new Error('Invalid coupon code');
-  }
-
-  // Check that redemptionType is 'credit'
-  if (couponData.redemptionType !== 'credit') {
-    throw new Error('Invalid coupon code for credits');
-  }
-
-  // Check if the coupon is active
-  if (!couponData.redemptionActive) {
-    throw new Error('Coupon code is not active');
-  }
-
-  // Check if the coupon has reached its redemption limit
-  if (
-    couponData.redemptionLimit !== null &&
-    couponData.redemptionCount >= couponData.redemptionLimit
-  ) {
-    throw new Error('Coupon code has reached its redemption limit');
-  }
-
-  // Check if the coupon has expired
-  if (couponData.redemptionEndDate && couponData.redemptionEndDate < new Date()) {
-    throw new Error('Coupon code has expired');
-  }
-
-  // Check if the user has already redeemed the coupon
-  const userAlreadyRedeemed = couponData.redeemedUsers.includes(userId);
-  if (userAlreadyRedeemed) {
+  const user = await User.findById(userId).select('_id').lean();
+  if (!user) throw new Error('Credit account not found.');
+  const owner = String(user._id);
+  const claim = `creditClaims.${owner}`;
+  const coupon = await CouponCode.findOne({ couponCode, redemptionType: 'credit' }).select('+creditClaims').lean();
+  if (!coupon) throw new Error('Invalid coupon code for credits');
+  const pending = coupon.creditClaims?.[owner];
+  if (pending?.complete || (!pending && coupon.redeemedUsers?.includes(owner))) {
     throw new Error('User has already redeemed this coupon code');
   }
 
-  // Update user's generationCredits
-  user.generationCredits = (user.generationCredits || 0) + couponData.redemptionValue;
-  await user.save();
-
-  // Update coupon data: increment redemptionCount and add userId to redeemedUsers
-  await CouponCode.updateOne(
-    { couponCode },
-    { $push: { redeemedUsers: userId }, $inc: { redemptionCount: 1 } }
-  );
-
-  // Return success message and updated credits
-  return {
-    message: 'Coupon code applied successfully',
-    generationCredits: user.generationCredits,
-  };
+  // Claim the slot once. A retry after a wallet or ledger outage resumes the
+  // same amount even if a later edit changes the coupon or it expires.
+  const amount = requireCredits(pending?.amount ?? coupon.redemptionValue);
+  if (!pending) {
+    const now = new Date();
+    const result = await CouponCode.updateOne({
+      _id: coupon._id, redemptionType: 'credit', redemptionActive: true, redemptionValue: amount,
+      redeemedUsers: { $ne: owner }, [claim]: { $exists: false },
+      $and: [
+        { $or: [{ redemptionStartDate: null }, { redemptionStartDate: { $lte: now } }] },
+        { $or: [{ redemptionEndDate: null }, { redemptionEndDate: { $gte: now } }] },
+        { $or: [{ issuedForUserId: null }, { issuedForUserId: '' }, { issuedForUserId: owner }] },
+        { $or: [{ redemptionLimit: null },
+          { $expr: { $lt: [{ $ifNull: ['$redemptionCount', 0] }, '$redemptionLimit'] } }] },
+      ],
+    }, {
+      $addToSet: { redeemedUsers: owner }, $inc: { redemptionCount: 1 },
+      $set: { [claim]: { amount, claimedAt: now } },
+    });
+    if (!result.modifiedCount) throw new Error('Coupon is unavailable or already redeemed');
+  }
+  const operationId = `coupon:${coupon._id}:${owner}`;
+  const account = await mutateWalletOnce({ Model: User, id: owner, operationId, delta: amount });
+  await recordCreditOperationOnce(GenerationCreditTransaction, operationId, {
+    userId: owner, direction: 'credit', amount, source: 'coupon_redemption',
+    metadata: { couponId: String(coupon._id) }, balanceAfter: account.generationCredits,
+  });
+  await CouponCode.updateOne({ _id: coupon._id }, { $set: { [`${claim}.complete`]: true } });
+  return { message: 'Coupon code applied successfully', generationCredits: account.generationCredits };
 }
-
-
 
 export async function updateUserDetails(userId, payload) {
   await getDBConnectionString();
@@ -1724,6 +1716,7 @@ export async function deleteAllAPIKeysForUser(userId) {
 }
 
 export async function startFreeTrial(userId) {
+  requireHostedFunding();
   await getDBConnectionString();
   const userData = await User.findOne({ _id: userId });
 
@@ -1825,12 +1818,12 @@ export async function getOrCreateAdminFallbackUser() {
       password: hashedPassword,
       isEmailVerified: true,
       isPremiumUser: true,
-      generationCredits: 100000,
       hasFreeTrialClaimed: true,
       userApiKeys: [],
       role: 'admin',
     });
 
+    initializeLocalAdminCredits(user);
     await user.save();
   } else {
     let needsSave = false;
@@ -1843,7 +1836,7 @@ export async function getOrCreateAdminFallbackUser() {
       needsSave = true;
     }
     if ((Number(user.generationCredits) || 0) < 100000) {
-      user.generationCredits = 100000;
+      initializeLocalAdminCredits(user);
       needsSave = true;
     }
     if (!user.hasFreeTrialClaimed) {
@@ -1905,7 +1898,6 @@ export async function bootstrapDockerAdminUser(payload = {}) {
       isEmailVerified: true,
       isAdminUser: true,
       isPremiumUser: true,
-      generationCredits: 100000,
       hasFreeTrialClaimed: true,
       selectedNotifyOnCompletion: process.env.SAMSAR_MAIL_CONFIGURED === 'true',
       userApiKeys: [],
@@ -1917,13 +1909,13 @@ export async function bootstrapDockerAdminUser(payload = {}) {
     user.isEmailVerified = true;
     user.isAdminUser = true;
     user.isPremiumUser = true;
-    user.generationCredits = Math.max(Number(user.generationCredits) || 0, 100000);
     user.hasFreeTrialClaimed = true;
     if (process.env.SAMSAR_MAIL_CONFIGURED === 'true') {
       user.selectedNotifyOnCompletion = true;
     }
   }
 
+  initializeLocalAdminCredits(user);
   user.dockerAdminBootstrappedAt = now;
   user.dockerAdminOrganizationName = organizationName;
 

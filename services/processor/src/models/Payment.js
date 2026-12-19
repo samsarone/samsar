@@ -1,3 +1,4 @@
+import { requireHostedFunding } from '../billing/HostedFunding.js';
 import User from '../schema/User.js';
 import UserPayment from '../schema/UserPayment.js';
 
@@ -184,6 +185,7 @@ export function isAnonymousCreditPurchaseSession(session) {
 }
 
 export async function createAnonymousCreditCheckoutSession(payload = {}) {
+  requireHostedFunding();
   const amountCents = normalizeCheckoutAmountCents(payload);
   const credits = Math.max(1, Math.round((amountCents / 100) * getCreditsPerDollar()));
   const checkoutAppBaseUrl = resolveCheckoutAppBaseUrl(payload);
@@ -304,6 +306,7 @@ export async function resolveAnonymousCreditPurchaseUserFromSession(session) {
 
 
 export async function upgradePlan(userId, payload) {
+  requireHostedFunding();
   let email = payload.email;
 
   await getDBConnectionString();
@@ -557,6 +560,7 @@ function generateCouponCode() {
 
 
 export async function purchaseCreditsForUser(userId, payload = {}, { trustedMetadata = {} } = {}) {
+  requireHostedFunding();
   const amountCentsRaw = payload.amountCents ?? payload.amount_cents;
   const parsedAmountCents = Number(amountCentsRaw);
   const parsedAmountUsd = Number(payload.amount);
@@ -661,6 +665,7 @@ export async function cancelSubscription(userId) {
 }
 
 export async function createPaymentPlanWithFreeTrial(userId) {
+  requireHostedFunding();
 
   // 1. Connect to the database
   await getDBConnectionString();
@@ -821,9 +826,11 @@ export async function createUserPaymentRecord(payload = {}) {
     return paymentRecord;
   }
 
+  // A duplicate notification must never clear a prior payment receipt.
+  const { creditsApplied, ...details } = recordPayload;
   const updatedRecord = await UserPayment.findOneAndUpdate(
-    filter,
-    { $set: recordPayload },
+    { ...filter, userId: resolvedUserId },
+    { $set: details, $max: { creditsApplied } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 

@@ -1,3 +1,4 @@
+import { mirrorWrite } from '@samsar/db';
 import User from '../../schema/User.js';
 import ExternalUser from '../../schema/ExternalUser.js';
 import CustomerSubAccount from '../../schema/CustomerSubAccount.js';
@@ -65,7 +66,8 @@ export async function chargeAssistantRequest(userId, credits, { idempotencyKey, 
       Ledger,
       ledger: { ...externalLedger, source, metadata: audit, balanceAfter: remainingCredits } });
     const currentOwner = await Users.findById(userId).lean();
-    await ExternalUsers.updateOne({ _id: externalUser._id }, { $set: { generationCredits: currentOwner?.generationCredits ?? debit.remainingCredits } });
+    const balance = currentOwner?.generationCredits ?? debit.remainingCredits;
+    await ExternalUsers.updateOne({ _id: externalUser._id }, { $set: { generationCredits: balance } }, mirrorWrite(balance));
     return { ...debit, remainingCredits };
   }
   return debitAssistantOwnerOnce({ Owner: ExternalUsers, ownerId: externalUser._id, credits,

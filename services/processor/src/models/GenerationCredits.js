@@ -1,3 +1,5 @@
+import { mutateWalletOnce, recordCreditOperationOnce } from '../billing/WalletMutation.js';
+import { requireCredits, debitDelta, creditWrite } from '@samsar/db';
 import { createHash } from 'node:crypto';
 import { getDBConnectionString } from './DBString.js';
 import GenerationCreditTransaction from '../schema/GenerationCreditTransaction.js';
@@ -145,8 +147,8 @@ async function assertAPIKeyUsageLimitAllowsDebit({ userId, amount, apiKeyUsageCo
 }
 
 export async function assertAPIKeyUsageLimitForDebit(userId, amount, { metadata, apiKeyId } = {}) {
-  const creditCost = Number(amount);
-  if (!userId || !Number.isFinite(creditCost) || creditCost <= 0) {
+  const creditCost = requireCredits(amount, true);
+  if (!userId || creditCost === 0) {
     return null;
   }
 
@@ -169,9 +171,8 @@ async function recordGenerationCreditTransaction({
   metadata,
   balanceAfter,
 }) {
-  if (!userId || typeof amount !== 'number' || !direction) {
-    return null;
-  }
+  requireCredits(amount);
+  if (!userId || !['debit', 'credit'].includes(direction)) throw new Error('Invalid credit transaction.');
 
   await getDBConnectionString();
   const transaction = new GenerationCreditTransaction({
@@ -274,7 +275,7 @@ async function findDebitReservation(userId, reservationId, reservationPath) {
 }
 
 function assertDebitReservationAmount(reservation, creditCost) {
-  if (Math.abs((Number(reservation?.amount) || 0) - creditCost) <= 0.0001) return;
+  if (Number.isFinite(reservation?.amount) && Math.abs(reservation.amount - creditCost) < 1e-9) return;
   const error = new Error('The idempotent debit amount does not match its reservation.');
   error.code = 'GENERATION_CREDIT_IDEMPOTENCY_CONFLICT';
   error.status = 409;
@@ -300,7 +301,7 @@ export async function deductGenerationCreditsIdempotently(
     settleIncurredUsage = false,
   } = {},
 ) {
-  const creditCost = Number(amount);
+  const creditCost = requireCredits(amount, true);
   const normalizedIdempotencyKey = normalizeDebitIdempotencyKey(idempotencyKey);
   if (!normalizedIdempotencyKey) {
     return deductGenerationCredits(userId, amount, { source, metadata, apiKeyId });
@@ -308,7 +309,7 @@ export async function deductGenerationCreditsIdempotently(
   if (!userId) {
     throw new Error('User ID is required to deduct credits');
   }
-  if (!Number.isFinite(creditCost) || creditCost <= 0) {
+  if (creditCost === 0) {
     return { remainingCredits: null, transactionId: null, reused: false };
   }
 
@@ -318,6 +319,7 @@ export async function deductGenerationCreditsIdempotently(
   );
   const existingTransaction = await findIdempotentDebit(normalizedIdempotencyKey, userId);
   if (existingTransaction) {
+    assertDebitReservationAmount(existingTransaction, creditCost);
     await completeDebitReservation(userId, reservationPath, {
       idempotencyKey: normalizedIdempotencyKey,
       amount: existingTransaction.amount,
@@ -377,7 +379,7 @@ export async function deductGenerationCreditsIdempotently(
         [reservationPath]: { $exists: false },
       },
       {
-        $inc: { generationCredits: -creditCost },
+        $inc: { generationCredits: debitDelta(creditCost) },
         $set: {
           [reservationPath]: reservationData,
         },
@@ -388,6 +390,7 @@ export async function deductGenerationCreditsIdempotently(
     if (!updatedUser) {
       const racedTransaction = await findIdempotentDebit(normalizedIdempotencyKey, userId);
       if (racedTransaction) {
+        assertDebitReservationAmount(racedTransaction, creditCost);
         await completeDebitReservation(userId, reservationPath, {
           idempotencyKey: normalizedIdempotencyKey,
           amount: racedTransaction.amount,
@@ -457,6 +460,7 @@ export async function deductGenerationCreditsIdempotently(
       }
       throw error;
     }
+    assertDebitReservationAmount(racedTransaction, creditCost);
     transaction = racedTransaction;
   }
 
@@ -479,13 +483,13 @@ export async function deductGenerationCreditsIdempotently(
 }
 
 export async function deductGenerationCredits(userId, amount, { source, metadata, apiKeyId } = {}) {
-  const creditCost = Number(amount);
+  const creditCost = requireCredits(amount, true);
 
   if (!userId) {
     throw new Error('User ID is required to deduct credits');
   }
 
-  if (!Number.isFinite(creditCost) || creditCost <= 0) {
+  if (creditCost === 0) {
     return { remainingCredits: null };
   }
 
@@ -494,7 +498,7 @@ export async function deductGenerationCredits(userId, amount, { source, metadata
   const apiKeyLimitCheck = await assertAPIKeyUsageLimitForDebit(userId, creditCost, { metadata, apiKeyId });
   const updatedUser = await User.findOneAndUpdate(
     { _id: userId, generationCredits: { $gte: creditCost } },
-    { $inc: { generationCredits: -creditCost } },
+    { $inc: { generationCredits: debitDelta(creditCost) } },
     { new: true, projection: { generationCredits: 1 } }
   );
 
@@ -535,23 +539,24 @@ export async function deductGenerationCredits(userId, amount, { source, metadata
 }
 
 export async function creditGenerationCredits(userId, amount, { source, metadata, apiKeyId } = {}) {
-  const creditAmount = Number(amount);
+  const creditAmount = requireCredits(amount);
 
   if (!userId) {
     throw new Error('User ID is required to credit credits');
   }
 
-  if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
-    return { remainingCredits: null };
+  if (source !== 'manual_grant' || String(metadata?.grantedByUserId) !== String(userId)) {
+    throw new Error('A self-owned administrative grant is required.');
   }
 
   await getDBConnectionString();
   const apiKeyUsageContext = resolveAPIKeyUsageContext({ metadata, apiKeyId });
   const updatedUser = await User.findOneAndUpdate(
-    { _id: userId },
+    { _id: userId, isAdminUser: true },
     { $inc: { generationCredits: creditAmount } },
-    { new: true, projection: { generationCredits: 1 } }
+    { new: true, projection: { generationCredits: 1 }, ...creditWrite(creditAmount) }
   );
+  if (!updatedUser) throw new Error('Credit account not found.');
 
   await recordGenerationCreditTransaction({
     userId,
@@ -566,6 +571,24 @@ export async function creditGenerationCredits(userId, amount, { source, metadata
   return {
     remainingCredits: updatedUser?.generationCredits ?? null,
   };
+}
+
+// Inline failures can refund a debit once, up to the actual debit amount.
+// The transaction ID comes from the completed charge in the same workflow.
+export async function refundGenerationDebit(userId, transactionId, { amount, source, metadata } = {}) {
+  if (!userId || !transactionId) throw new Error('A debit receipt is required.');
+  await getDBConnectionString();
+  const debit = await GenerationCreditTransaction.findOne({ _id: transactionId, userId, direction: 'debit' }).lean();
+  if (!debit) throw new Error('No matching account debit.');
+  const refund = requireCredits(amount ?? debit.amount);
+  if (refund > requireCredits(debit.amount)) throw new Error('Refund exceeds original debit.');
+  const operationId = `debit-refund:${debit._id}`;
+  const account = await mutateWalletOnce({ Model: User, id: userId, operationId, delta: refund });
+  await recordCreditOperationOnce(GenerationCreditTransaction, operationId, {
+    userId, apiKeyId: debit.apiKeyId, direction: 'credit', amount: refund, source,
+    metadata: { ...metadata, debitTransactionId: String(debit._id) }, balanceAfter: account.generationCredits,
+  });
+  return { remainingCredits: account.generationCredits, creditsRefunded: refund };
 }
 
 export async function recordCreditTransaction(params) {

@@ -45,7 +45,8 @@ test('billing state survives Mongoose hydration and wallet mutation markers are 
   assert.equal(User.schema.path('hostedAgentCreditMutations').options.select, false);
 });
 test('processor and listener settlement modules remain byte-identical', t => {
-  const other = new URL('../../../samsar_express_video_listener/src/billing/', import.meta.url);
+  const sibling = new URL('../../../samsar_express_video_listener/src/billing/', import.meta.url);
+  const other = existsSync(sibling) ? sibling : new URL('../../../express-video-listener/src/billing/', import.meta.url);
   if (!existsSync(other)) { t.skip('Sibling repository not present in this checkout'); return; }
   for (const file of ['HostedAgentUsage.js', 'HostedAgentSettlement.js', 'HostedAgentRuntime.js', 'HostedAgentLimits.js']) {
     assert.equal(readFileSync(new URL(file, import.meta.url), 'utf8'), readFileSync(new URL(file, other), 'utf8'), file);

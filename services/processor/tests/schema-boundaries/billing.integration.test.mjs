@@ -1,3 +1,4 @@
+import { creditWrite } from '@samsar/db';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { serviceImport, serviceModel, withDatabase } from './harness.mjs';
@@ -24,7 +25,8 @@ test('Express recovers a processor debit after a ledger outage, and terminal ret
   await withDatabase(t, services, async () => {
     const api = await billingModels(processor);
     const worker = await billingModels(listener);
-    const account = await api.User.create({ generationCredits: 1000, autoRechargeEnabled: false });
+    const account = await api.User.create({ autoRechargeEnabled: false });
+    await api.User.updateOne({ _id: account._id }, { $inc: { generationCredits: 1000 } }, creditWrite(1000));
     const userId = String(account._id);
     const session = await api.VideoSession.create({ userId, layers: [{ duration: 5 }] });
     const sessionId = String(session._id);
@@ -82,7 +84,8 @@ test('a reused render keeps its source receipt and its new request owns exactly 
     const { chargeExpressVideoStageCredits } = await serviceImport(listener, 'src/ExpressVideoStageBilling.js');
     const { refundLegacyProvisionalCredits } = await serviceImport(processor, 'src/models/LegacyProvisionalRefund.js');
     await api.Ledger.createIndexes();
-    const user = await api.User.create({ generationCredits: 1000, autoRechargeEnabled: false });
+    const user = await api.User.create({ autoRechargeEnabled: false });
+    await api.User.updateOne({ _id: user._id }, { $inc: { generationCredits: 1000 } }, creditWrite(1000));
     const userId = String(user._id);
     const { insertedId: originalId } = await api.VideoSession.collection.insertOne({
       userId, hostedAgentBilling: { version: 2, totalDebited: 3600, state: 'COMPLETED' },
@@ -169,5 +172,88 @@ test('adapter reroll settlement attributes only this user and session’s comple
     assert.equal(result.sessionReceipt.refunded, 18.75);
     assert.equal(result.sessionReceipt.finalChargedCredits, 0);
     assert.equal(await api.Ledger.countDocuments(), 6);
+  });
+});
+
+test('wallet funding, repeated callbacks and a ledger restart move each supported award only once', async t => {
+  await withDatabase(t, [processor], async ({ db }) => {
+    const { User, Ledger } = await billingModels(processor);
+    const { requestApplyCreditsCoupon } = await serviceImport(processor, 'src/models/User.js');
+    const { applyCreditsOnce } = await serviceImport(processor, 'src/billing/PaidCredits.js');
+    const { createUserPaymentRecord } = await serviceImport(processor, 'src/models/Payment.js');
+    const { markExternalPaymentResolved } = await serviceImport(processor, 'src/models/external/User.js');
+    const Coupon = await serviceModel(processor, 'src/schema/CouponCode.js');
+    const External = await serviceModel(processor, 'src/schema/ExternalUser.js');
+    const ExternalPayment = await serviceModel(processor, 'src/schema/ExternalUserPayment.js');
+    const user = await User.create({ autoRechargeEnabled: false });
+    const userId = String(user._id);
+    const balance = async () => (await User.findById(userId).lean()).generationCredits;
+    await Ledger.createIndexes();
+    await Coupon.create({ couponCode: 'fixture', redemptionActive: true, redemptionType: 'credit',
+      redemptionValue: 25, redemptionLimit: 1 });
+    const redeem = () => requestApplyCreditsCoupon(userId, { couponCode: 'fixture', redemptionValue: 100 });
+    await Promise.allSettled([redeem(), redeem()]);
+    assert.equal(await balance(), 25);
+    assert.equal(await Ledger.countDocuments({ source: 'coupon_redemption' }), 1);
+    await assert.rejects(redeem(), /already redeemed/);
+
+    const payment = { userId, amountPaidCents: 100, paymentStatus: 'paid', currency: 'usd', paymentIntentId: 'payment' };
+    const record = await createUserPaymentRecord(payment);
+    const pay = () => applyCreditsOnce({ userId, paymentRecordId: record._id, creditsToApply: 100,
+      source: 'topup', metadata: { paymentIntentId: 'payment', amountPaidCents: 100 } });
+    t.mock.method(Ledger.collection, 'updateOne', async () => { throw new Error('temporary outage'); }, { times: 1 });
+    await assert.rejects(pay(), /temporary outage/);
+    await Promise.all([pay(), pay()]);
+    assert.equal(await balance(), 125);
+    assert.equal(await Ledger.countDocuments({ source: 'topup' }), 1);
+    assert.equal((await createUserPaymentRecord(payment)).creditsApplied, 100);
+
+    const identity = { internalUserId: userId, externalIdentityKey: 'identity' };
+    const external = await External.create({ ...identity, provider: 'partner', externalUserId: 'customer' });
+    await ExternalPayment.create({ ...identity, externalUserId: external._id, externalPaymentId: 'ext',
+      checkoutSessionId: 'checkout', creditsRequested: 500, amountCents: 500 });
+    const resolve = paymentStatus => markExternalPaymentResolved({ internalUserId: userId,
+      checkoutSessionId: 'checkout', status: 'succeeded', responsePayload: {
+        checkoutSessionId: 'checkout', mode: 'payment', status: 'succeeded', paymentStatus, amountCents: 300, currency: 'usd',
+      } });
+    await resolve('unpaid');
+    assert.equal((await External.findById(external._id)).generationCredits, 0);
+    await Promise.all([resolve('paid'), resolve('paid')]);
+    assert.equal((await External.findById(external._id)).generationCredits, 300);
+    assert.equal((await resolve('paid')).creditsApplied, 300);
+    assert.equal(await balance(), 125);
+  });
+});
+
+test('refunds require a real debit, match its wallet and cannot pay twice', async t => {
+  await withDatabase(t, [processor], async () => {
+    const { User, Ledger } = await billingModels(processor);
+    const { deductGenerationCredits, refundGenerationDebit } = await serviceImport(processor, 'src/models/GenerationCredits.js');
+    const { deductExternalUserCredits, creditExternalUserCredits } = await serviceImport(processor, 'src/models/external/User.js');
+    const External = await serviceModel(processor, 'src/schema/ExternalUser.js');
+    const account = await User.create({ autoRechargeEnabled: false });
+    const other = await User.create({ autoRechargeEnabled: false });
+    const userId = String(account._id);
+    await User.updateOne({ _id: userId }, { $inc: { generationCredits: 20 } }, creditWrite(20));
+    const { transactionId } = await deductGenerationCredits(userId, 5, { source: 'test' });
+    const refund = (owner, amount) => refundGenerationDebit(owner, transactionId, { source: 'test_refund', amount });
+    await assert.rejects(refund(other._id, 5), /matching account/);
+    await assert.rejects(refund(userId, 6), /exceeds/);
+    await Promise.all([refund(userId, 4), refund(userId, 4)]);
+    await assert.rejects(refund(userId, 5), { code: 'CREDIT_OPERATION_CONFLICT' });
+    assert.equal((await User.findById(userId)).generationCredits, 19);
+    assert.equal(await Ledger.countDocuments({ direction: 'credit' }), 1);
+    for (const provider of ['partner', 'samsar_internal']) {
+      const externalUser = await External.create({ provider, uniqueKey: provider, internalUserId: userId,
+        externalUserId: provider, externalIdentityKey: provider });
+      await External.updateOne({ _id: externalUser._id }, { $inc: { generationCredits: 19 } }, creditWrite(19));
+      const debit = await deductExternalUserCredits({ externalUser, credits: 4, source: 'embedding_create' });
+      assert.equal(debit.remainingCredits, 15);
+      const rollback = () => creditExternalUserCredits({ externalUser, transactionId: debit.transactionId,
+        source: 'embedding_create_refund' });
+      await Promise.all([rollback(), rollback()]);
+      assert.equal((await External.findById(externalUser._id)).generationCredits, 19);
+      assert.equal((await User.findById(userId)).generationCredits, 19);
+    }
   });
 });

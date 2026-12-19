@@ -1,3 +1,4 @@
+import { guardWallet } from '../credits.js';
 import type { Connection } from 'mongoose';
 
 export function createSchema(connection: Connection) {
@@ -32,5 +33,6 @@ export function createSchema(connection: Connection) {
     { unique: true },
   );
   customerSubAccountSchema.index({ internalUserId: 1, customerSubAccountId: 1 });
+  guardWallet(customerSubAccountSchema, 'CustomerSubAccount');
   return customerSubAccountSchema;
 }

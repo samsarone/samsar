@@ -37,7 +37,10 @@ router.post('/create', async function (req, res) {
     });
     res.json({});
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    if ([400, 402, 403, 409].includes(error.status)) {
+      return res.status(error.status).json({ code: error.code, error: error.message });
+    }
+    res.status(500).json({ error: 'Quick video preparation could not start.' });
   }
 
 

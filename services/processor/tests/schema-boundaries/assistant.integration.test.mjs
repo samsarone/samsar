@@ -1,3 +1,4 @@
+import { creditWrite } from '@samsar/db';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -50,7 +51,8 @@ test('processor submission survives worker restart, settles exactly one workspac
     const Queue = await serviceModel(worker, 'src/schema/AssistantQueryGeneration.js');
     const Receipt = await serviceModel(processor, 'src/schema/AssistantBillingRequest.js');
     const Workspace = await serviceModel(worker, 'src/schema/AssistantWorkspace.js');
-    const user = await User.create({ generationCredits: 100 });
+    const user = await User.create({ autoRechargeEnabled: false });
+    await User.updateOne({ _id: user._id }, { $inc: { generationCredits: 100 } }, creditWrite(100));
     const userId = String(user._id);
     const { id } = await openAssistantWorkspace(userId, { workspace: 'audio' });
     const address = { id, workspace: 'audio' };

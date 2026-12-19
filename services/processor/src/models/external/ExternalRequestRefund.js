@@ -23,12 +23,12 @@ export function createExternalRequestRefund(isInternalBillingExternalUser) {
         // Old helpers disagreed on gross versus net creditsCharged. Prefer the
         // actual request ledger, not a guessed addition of both receipt fields.
         const entries = await ExternalLedger.aggregate([
-          { $match: { 'metadata.externalRequestId': record.externalRequestId } },
+          { $match: { externalUserId: externalUser._id, 'metadata.externalRequestId': record.externalRequestId } },
           { $group: { _id: '$direction', amount: { $sum: '$amount' } } },
         ]);
         const debited = entries.find(item => item._id === 'debit')?.amount;
         const credited = entries.find(item => item._id === 'credit')?.amount || 0;
-        ceiling = debited ?? Math.max(Number(record.creditsCharged) || 0, refunded);
+        ceiling = debited ?? 0;
         refunded = Math.max(refunded, credited);
       }
       return { ceiling: Math.max(0, ceiling), refunded: Math.min(ceiling, refunded), account };

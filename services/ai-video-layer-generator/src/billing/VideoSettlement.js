@@ -1,3 +1,4 @@
+import { debitDelta, requireCredits } from '@samsar/db';
 import { createHash } from 'node:crypto';
 import { calculateVideoCallCredits, videoBillingError } from './VideoPricing.js';
 
@@ -23,7 +24,7 @@ export async function settleCompletedVideoCall({ id, userId, result, adapterRece
     const billing = calculateVideoCallCredits(pricing);
     receipt = await store.saveBilling(id, billing);
   }
-  const debit = receipt.billing.credits > 0
+  const debit = requireCredits(receipt.billing.credits, true) > 0
     ? await charge(receipt.userId, receipt.billing.credits, `video:${id}`, receipt)
     : { remainingCredits: null };
   return store.complete(id, { remainingCredits: debit.remainingCredits ?? null });
@@ -38,7 +39,7 @@ export async function debitVideoOwnerOnce({ Owner, Ledger, userId, credits, idem
   const hash = createHash('sha256').update(idempotencyKey).digest('hex');
   const field = `generationCreditDebitReservations.${hash}`;
   let owner = await Owner.findOneAndUpdate({ _id: userId, [field]: { $exists: false } },
-    { $inc: { generationCredits: -credits },
+    { $inc: { generationCredits: debitDelta(credits) },
       $set: { [field]: { amount: credits, idempotencyKey, status: 'DEBITED', createdAt: new Date() } } },
     { new: true, projection: { generationCredits: 1, [field]: 1 } });
   if (!owner) owner = await Owner.findOne({ _id: userId }, { generationCredits: 1, [field]: 1 }).lean();

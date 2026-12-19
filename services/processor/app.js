@@ -59,6 +59,7 @@ import { installPrivateAssetAccess } from './src/utils/PrivateAssetAccess.js';
 import { privateAssetResponseMiddleware } from './src/utils/PrivateAssetResponse.js';
 import { requireAdminUser } from './src/middleware/requireAdminUser.js';
 import { isContainerRuntime } from './src/utils/EnvironmentUtils.js';
+import { discardClientBilling, standaloneFundingPolicy } from './src/billing/ClientBillingInput.js';
 import { processorMaintenanceMiddleware } from './src/utils/BackgroundJobs.js';
 
 import {
@@ -213,6 +214,8 @@ const corsOptions = {
 // Apply CORS middleware to all requests
 app.use(cors(corsOptions));
 app.use(processorMaintenanceMiddleware());
+app.use(standaloneFundingPolicy);
+app.use(discardClientBilling);
 app.use(withRequestContext);
 app.use(privateAssetResponseMiddleware({ resolveActor: resolveRequestActorFromAuthHeaders }));
 

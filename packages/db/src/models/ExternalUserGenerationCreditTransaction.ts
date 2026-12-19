@@ -12,7 +12,7 @@ export function createSchema(connection: Connection) {
     customerSubAccountId: { type: Schema.Types.ObjectId, ref: 'CustomerSubAccount', default: null, index: true },
     customerSubAccountPublicId: { type: String, default: null, index: true },
     customerSubAccountExternalId: { type: String, default: null, index: true },
-    amount: { type: Number, required: true },
+    amount: { type: Number, required: true, validate: (v: number) => v > 0 && v <= Number.MAX_SAFE_INTEGER },
     direction: { type: String, enum: ['debit', 'credit'], required: true },
     source: { type: String, index: true },
     idempotencyKey: { type: String, default: null },
